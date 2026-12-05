@@ -84,37 +84,61 @@ const USERS: readonly SeedUser[] = [
   },
 ];
 
+/**
+ * Portafolio oficial de Tubexcol (tubexcol.com): 6 líneas de tubería + accesorios y soldaduras.
+ */
 const CATEGORIES: readonly SeedCategory[] = [
   {
-    name: "Tubería Sanitaria",
-    slug: "tuberia-sanitaria",
-    description:
-      "Tubería PVC sanitaria y de ventilación fabricada bajo norma NTC 1087 para evacuación de aguas residuales y lluvias.",
-  },
-  {
-    name: "Tubería Presión",
-    slug: "tuberia-presion",
+    name: "PVC Presión",
+    slug: "pvc-presion",
     description:
       "Tubería PVC de presión RDE fabricada bajo norma NTC 382 para redes de agua potable y conducción a presión.",
   },
   {
-    name: "Tubería Conduit Eléctrica",
-    slug: "tuberia-conduit-electrica",
+    name: "Tubería PVC Conduit",
+    slug: "tuberia-pvc-conduit",
     description:
-      "Tubería PVC conduit tipo liviano y pesado bajo norma NTC 979 para canalización y protección de cableado eléctrico.",
+      "Tubería PVC conduit bajo norma NTC 979 para canalización y protección de cableado eléctrico.",
   },
   {
-    name: "Accesorios PVC",
-    slug: "accesorios-pvc",
+    name: "Tubería Sanitaria y Aguas Lluvias",
+    slug: "tuberia-sanitaria-aguas-lluvias",
     description:
-      "Codos, tees, uniones, reducciones y tapones inyectados en PVC para sistemas sanitarios y de presión.",
+      "Tubería PVC sanitaria bajo norma NTC 1087 para evacuación de aguas residuales y aguas lluvias.",
   },
   {
-    name: "Soldaduras/Limpiadores",
-    slug: "soldaduras-limpiadores",
+    name: "Tubería Ventilación",
+    slug: "tuberia-ventilacion",
     description:
-      "Cementos solventes y limpiadores químicos industriales para unión de tubería y accesorios PVC.",
+      "Tubería PVC para ramales de ventilación de sistemas sanitarios en edificaciones.",
   },
+  {
+    name: "Tubería Coextruida",
+    slug: "tuberia-coextruida",
+    description:
+      "Tubería PVC coextruida de pared compuesta para redes de drenaje y alcantarillado.",
+  },
+  {
+    name: "Tubería Conduit SCH 40",
+    slug: "tuberia-conduit-sch-40",
+    description:
+      "Tubería PVC conduit de pared gruesa SCH 40 para instalaciones eléctricas de mayor exigencia mecánica.",
+  },
+  {
+    name: "Accesorios y Soldaduras PVC",
+    slug: "accesorios-soldaduras-pvc",
+    description:
+      "Codos, tees, uniones y reducciones en PVC, además de soldaduras y limpiadores para unión de tubería.",
+  },
+];
+
+/** Categorías de versiones anteriores del seed; se eliminan solo si ya no tienen productos. */
+const OBSOLETE_CATEGORY_SLUGS: readonly string[] = [
+  "tuberia-sanitaria",
+  "tuberia-presion",
+  "tuberia-conduit-electrica",
+  "accesorios-pvc",
+  "soldaduras-limpiadores",
 ];
 
 const LOCATIONS: readonly SeedLocation[] = [
@@ -165,7 +189,7 @@ const PRODUCTS: readonly SeedProduct[] = [
     name: 'Tubo PVC Sanitario 4" x 6m (NTC 1087)',
     description:
       "Tubería PVC sanitaria color amarillo/crema de 4 pulgadas, longitud 6 metros, unión campana soldada.",
-    categorySlug: "tuberia-sanitaria",
+    categorySlug: "tuberia-sanitaria-aguas-lluvias",
     unitType: UnitType.UNIDAD_6M,
     diameter: '4"',
     // Stock final 75 construido desde M1 (+120) y M2 (-45)
@@ -178,7 +202,7 @@ const PRODUCTS: readonly SeedProduct[] = [
     name: 'Tubo PVC Sanitario 3" x 6m (NTC 1087)',
     description:
       "Tubería PVC sanitaria de 3 pulgadas, longitud 6 metros, para bajantes y desagües residenciales.",
-    categorySlug: "tuberia-sanitaria",
+    categorySlug: "tuberia-sanitaria-aguas-lluvias",
     unitType: UnitType.UNIDAD_6M,
     diameter: '3"',
     // Stock final 28 (BAJO STOCK vs minStock 40) construido desde M3 (+40) y M4 (-12 MERMA)
@@ -191,7 +215,7 @@ const PRODUCTS: readonly SeedProduct[] = [
     name: 'Tubo PVC Sanitario 2" x 6m (NTC 1087)',
     description:
       "Tubería PVC sanitaria de 2 pulgadas, longitud 6 metros, para ramales de ventilación y lavamanos.",
-    categorySlug: "tuberia-sanitaria",
+    categorySlug: "tuberia-sanitaria-aguas-lluvias",
     unitType: UnitType.UNIDAD_6M,
     diameter: '2"',
     initialStockOnCreate: 95,
@@ -203,7 +227,7 @@ const PRODUCTS: readonly SeedProduct[] = [
     name: 'Tubo PVC Presión RDE 9 1/2" x 6m (NTC 382)',
     description:
       "Tubería PVC blanca de alta presión RDE 9 (500 PSI) de 1/2 pulgada, longitud 6 metros, apta para agua potable.",
-    categorySlug: "tuberia-presion",
+    categorySlug: "pvc-presion",
     unitType: UnitType.UNIDAD_6M,
     diameter: '1/2"',
     // Stock final 150 construido desde M5 (+200), M6 (-60) y M7 (+10 DEVOLUCION)
@@ -216,7 +240,7 @@ const PRODUCTS: readonly SeedProduct[] = [
     name: 'Tubo PVC Presión RDE 21 2" x 6m (NTC 382)',
     description:
       "Tubería PVC presión RDE 21 (200 PSI) de 2 pulgadas, longitud 6 metros, para redes hidráulicas y riego.",
-    categorySlug: "tuberia-presion",
+    categorySlug: "pvc-presion",
     unitType: UnitType.UNIDAD_6M,
     diameter: '2"',
     initialStockOnCreate: 62,
@@ -228,7 +252,7 @@ const PRODUCTS: readonly SeedProduct[] = [
     name: 'Tubería Conduit PVC Pesada 1/2" (NTC 979)',
     description:
       "Tubería conduit PVC verde/gris tipo pesado de 1/2 pulgada vendida por metro lineal para instalaciones eléctricas RETIE.",
-    categorySlug: "tuberia-conduit-electrica",
+    categorySlug: "tuberia-pvc-conduit",
     unitType: UnitType.METRO_LINEAL,
     diameter: '1/2"',
     // Stock 180 (BAJO STOCK vs minStock 300)
@@ -241,7 +265,7 @@ const PRODUCTS: readonly SeedProduct[] = [
     name: 'Codo PVC Sanitario 90° x 4" (NTC 1341)',
     description:
       "Accesorio codo sanitario 90 grados campana-campana de 4 pulgadas en PVC rígido.",
-    categorySlug: "accesorios-pvc",
+    categorySlug: "accesorios-soldaduras-pvc",
     unitType: UnitType.PIEZA,
     diameter: '4"',
     initialStockOnCreate: 145,
@@ -253,7 +277,7 @@ const PRODUCTS: readonly SeedProduct[] = [
     name: 'Tee PVC Presión Lisa 2" (NTC 1339)',
     description:
       "Accesorio tee lisa para tubería PVC de presión de 2 pulgadas, unión por soldadura solvente.",
-    categorySlug: "accesorios-pvc",
+    categorySlug: "accesorios-soldaduras-pvc",
     unitType: UnitType.PIEZA,
     diameter: '2"',
     initialStockOnCreate: 120,
@@ -265,7 +289,7 @@ const PRODUCTS: readonly SeedProduct[] = [
     name: "Soldadura Líquida PVC Alta Presión x 1 Galón",
     description:
       "Cemento solvente de viscosidad media-alta para tubería PVC presión y sanitaria hasta 6 pulgadas.",
-    categorySlug: "soldaduras-limpiadores",
+    categorySlug: "accesorios-soldaduras-pvc",
     unitType: UnitType.GALON,
     diameter: null,
     // Stock final 14 (BAJO STOCK vs minStock 20) construido desde M8 (+14)
@@ -278,7 +302,7 @@ const PRODUCTS: readonly SeedProduct[] = [
     name: "Limpiador Removedor PVC Industrial x 1 Galón",
     description:
       "Limpiador químico preparador de superficies para remoción de grasas e impurezas antes de soldar PVC.",
-    categorySlug: "soldaduras-limpiadores",
+    categorySlug: "accesorios-soldaduras-pvc",
     unitType: UnitType.GALON,
     diameter: null,
     initialStockOnCreate: 32,
@@ -562,6 +586,14 @@ async function seed(): Promise<void> {
     productIdsBySku.set(record.sku, record.id);
   }
 
+  // 5b. Limpieza de categorías obsoletas (solo si quedaron sin productos asociados)
+  const removedCategories = await prisma.category.deleteMany({
+    where: {
+      slug: { in: [...OBSOLETE_CATEGORY_SLUGS] },
+      products: { none: {} },
+    },
+  });
+
   // 6. Movimientos iniciales de Kardex (inmutables e idempotentes, en transacción atómica)
   let createdMovementsCount = 0;
   for (const movement of MOVEMENTS) {
@@ -645,7 +677,7 @@ async function seed(): Promise<void> {
   }
 
   console.info(
-    `Seed Tubexcol completado: ${USERS.length} usuarios, ${CATEGORIES.length} categorías, ${LOCATIONS.length} ubicaciones, ${EXTERNAL_THIRD_PARTIES.length + 1} terceros, ${PRODUCTS.length} productos, ${createdMovementsCount}/${MOVEMENTS.length} movimientos de Kardex insertados.`
+    `Seed Tubexcol completado: ${USERS.length} usuarios, ${CATEGORIES.length} categorías, ${LOCATIONS.length} ubicaciones, ${EXTERNAL_THIRD_PARTIES.length + 1} terceros, ${PRODUCTS.length} productos, ${createdMovementsCount}/${MOVEMENTS.length} movimientos de Kardex insertados, ${removedCategories.count} categorías obsoletas eliminadas.`
   );
 }
 

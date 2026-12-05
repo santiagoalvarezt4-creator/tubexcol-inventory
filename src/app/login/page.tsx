@@ -1,6 +1,6 @@
 import { Suspense, type ReactElement } from "react";
-import { Boxes } from "lucide-react";
 import { LoginForm } from "@/components/auth/login-form";
+import { TubexcolLogo } from "@/components/brand/tubexcol-logo";
 import {
   Card,
   CardContent,
@@ -27,18 +27,15 @@ export default function LoginPage({
     <main className="flex min-h-screen flex-1 flex-col items-center justify-center bg-slate-50 px-4 py-10">
       <div className="w-full max-w-md space-y-6">
         <div className="flex flex-col items-center text-center">
-          <div className="bg-primary text-primary-foreground mb-3 flex size-11 items-center justify-center rounded-lg">
-            <Boxes className="size-6" />
+          <div className="mb-3 rounded-md border border-slate-200 bg-white px-5 py-3.5">
+            <TubexcolLogo width={210} priority />
           </div>
-          <h1 className="text-xl font-semibold tracking-tight text-slate-900">
-            Tubexcol
-          </h1>
-          <p className="mt-1 text-sm text-slate-600">
-            Gestión Empresarial de Inventarios y Kardex PVC
+          <p className="text-sm font-medium text-slate-600">
+            Sistema de Gestión de Inventarios y Kardex
           </p>
         </div>
 
-        <Card className="rounded-lg border border-slate-200 bg-white py-6 shadow-none ring-0">
+        <Card className="rounded-md border border-slate-200 bg-white py-6 shadow-none ring-0">
           <CardHeader className="px-6 pb-2">
             <CardTitle className="text-base font-semibold text-slate-900">
               Ingreso al sistema

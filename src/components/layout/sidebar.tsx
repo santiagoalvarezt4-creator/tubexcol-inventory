@@ -5,7 +5,6 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import {
   ArrowLeftRight,
-  Boxes,
   LayoutDashboard,
   Package,
   Users,
@@ -13,7 +12,7 @@ import {
   X,
   type LucideIcon,
 } from "lucide-react";
-import { Button } from "@/components/ui/button";
+import { TubexcolLogo } from "@/components/brand/tubexcol-logo";
 import { Role } from "@/generated/prisma/enums";
 import { cn } from "@/lib/utils";
 import { getNavItemsForRole, type NavIconKey } from "./nav-items";
@@ -48,37 +47,26 @@ export function Sidebar({
   const navItems = getNavItemsForRole(userRole);
 
   const navContent = (
-    <div className="flex h-full flex-col bg-white">
-      <div className="flex h-14 items-center justify-between border-b border-slate-200 px-4">
+    <div className="bg-sidebar text-sidebar-foreground flex h-full flex-col">
+      <div className="border-sidebar-border flex items-center justify-between gap-2 border-b px-4 py-4">
         <Link
           href="/dashboard"
           onClick={onCloseMobile}
-          className="focus-visible:outline-ring flex items-center gap-2.5 focus-visible:outline-2 focus-visible:outline-offset-2"
+          aria-label="Tubexcol · Ir al Panel General"
+          className="focus-visible:outline-sidebar-ring block rounded-md bg-white px-3 py-2.5 focus-visible:outline-2 focus-visible:outline-offset-2"
         >
-          <span className="bg-primary text-primary-foreground flex size-8 items-center justify-center rounded-md">
-            <Boxes className="size-4" />
-          </span>
-          <span className="flex flex-col">
-            <span className="text-sm leading-tight font-semibold tracking-tight text-slate-900">
-              Tubexcol
-            </span>
-            <span className="text-[11px] leading-tight text-slate-500">
-              Inventario y Kardex
-            </span>
-          </span>
+          <TubexcolLogo width={168} priority />
         </Link>
 
         {onCloseMobile ? (
-          <Button
+          <button
             type="button"
-            variant="ghost"
-            size="icon-sm"
             onClick={onCloseMobile}
             aria-label="Cerrar menú de navegación"
-            className="lg:hidden"
+            className="text-sidebar-foreground hover:bg-sidebar-accent focus-visible:outline-sidebar-ring flex size-9 shrink-0 cursor-pointer items-center justify-center rounded-md focus-visible:outline-2 lg:hidden"
           >
-            <X className="size-4" />
-          </Button>
+            <X className="size-5" />
+          </button>
         ) : null}
       </div>
 
@@ -86,8 +74,8 @@ export function Sidebar({
         aria-label="Navegación principal"
         className="flex-1 space-y-1 overflow-y-auto px-3 py-4"
       >
-        <p className="px-2.5 pb-1.5 text-[11px] font-semibold tracking-wider text-slate-500 uppercase">
-          Operación
+        <p className="text-sidebar-muted-foreground px-3 pb-2 text-[11px] font-semibold tracking-wider uppercase">
+          Menú
         </p>
         {navItems.map((item) => {
           const Icon = ICON_BY_KEY[item.icon];
@@ -100,28 +88,25 @@ export function Sidebar({
               onClick={onCloseMobile}
               aria-current={active ? "page" : undefined}
               className={cn(
-                "focus-visible:outline-ring flex items-center gap-2.5 rounded-md border px-2.5 py-2 text-sm font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2",
+                "focus-visible:outline-sidebar-ring flex items-center gap-3 rounded-md px-3 py-2.5 text-sm font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2",
                 active
-                  ? "border-primary bg-primary text-primary-foreground"
-                  : "border-transparent text-slate-700 hover:border-slate-200 hover:bg-slate-50 hover:text-slate-900"
+                  ? "bg-sidebar-primary text-sidebar-primary-foreground"
+                  : "text-sidebar-foreground hover:bg-sidebar-accent hover:text-sidebar-accent-foreground"
               )}
             >
-              <Icon
-                className={cn(
-                  "size-4 shrink-0",
-                  active ? "text-primary-foreground" : "text-slate-500"
-                )}
-              />
+              <Icon className="size-[18px] shrink-0" />
               <span>{item.label}</span>
             </Link>
           );
         })}
       </nav>
 
-      <div className="border-t border-slate-200 px-4 py-3">
-        <p className="text-xs font-medium text-slate-700">Tubexcol S.A.S.</p>
-        <p className="text-[11px] text-slate-500">
-          Planta PVC · Colombia (COP)
+      <div className="border-sidebar-border border-t px-4 py-3">
+        <p className="text-sidebar-foreground text-xs font-medium">
+          Tubexcol S.A.S.
+        </p>
+        <p className="text-sidebar-muted-foreground text-[11px]">
+          Control de inventarios · Colombia
         </p>
       </div>
     </div>
@@ -129,7 +114,7 @@ export function Sidebar({
 
   return (
     <>
-      <aside className="fixed inset-y-0 left-0 z-30 hidden w-64 border-r border-slate-200 bg-white lg:block">
+      <aside className="border-sidebar-border bg-sidebar fixed inset-y-0 left-0 z-30 hidden w-64 border-r lg:block">
         {navContent}
       </aside>
 
@@ -141,11 +126,11 @@ export function Sidebar({
           aria-label="Menú principal"
         >
           <div
-            className="fixed inset-0 bg-slate-900/40"
+            className="fixed inset-0 bg-black/50"
             onClick={onCloseMobile}
             aria-hidden="true"
           />
-          <aside className="relative z-10 w-64 max-w-[80vw] border-r border-slate-200 bg-white">
+          <aside className="border-sidebar-border bg-sidebar relative z-10 w-64 max-w-[80vw] border-r">
             {navContent}
           </aside>
         </div>

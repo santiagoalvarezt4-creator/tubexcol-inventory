@@ -1,0 +1,185 @@
+// =============================================================================
+// Tubexcol — Inventario y Kardex
+// Esquema Prisma (PostgreSQL) — sintaxis Prisma ORM 7, compatible con @prisma/client 7.x
+//
+// Prisma 7: la URL de conexión ya NO se declara en el datasource; se inyecta
+// desde prisma.config.ts (DATABASE_URL) y, en tiempo de ejecución, mediante el
+// driver adapter en src/lib/prisma.ts.
+// =============================================================================
+
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+// -----------------------------------------------------------------------------
+// Enums
+// -----------------------------------------------------------------------------
+
+/// ADMIN: acceso total y único rol con visibilidad de costos y valorización.
+/// BODEGUERO: registra entradas, salidas, devoluciones y mermas (sin costos).
+/// VENTAS: solo consulta de stock en tiempo real.
+enum Role {
+  ADMIN
+  BODEGUERO
+  VENTAS
+}
+
+enum ThirdPartyType {
+  CLIENTE
+  PROVEEDOR
+  PRODUCCION_INTERNA
+}
+
+enum UnitType {
+  UNIDAD_6M
+  PIEZA
+  METRO_LINEAL
+  GALON
+}
+
+enum MovementType {
+  ENTRADA
+  SALIDA
+  AJUSTE
+  DEVOLUCION
+  MERMA
+}
+
+// -----------------------------------------------------------------------------
+// Seguridad
+// -----------------------------------------------------------------------------
+
+model User {
+  id           String   @id @default(uuid(7)) @db.Uuid
+  name         String   @db.VarChar(120)
+  email        String   @unique @db.VarChar(254)
+  passwordHash String   @map("password_hash")
+  role         Role     @default(VENTAS)
+  active       Boolean  @default(true)
+  createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt    DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  movements InventoryMovement[]
+
+  @@index([role, active])
+  @@map("users")
+}
+
+// -----------------------------------------------------------------------------
+// Catálogos
+// -----------------------------------------------------------------------------
+
+model Category {
+  id          String @id @default(uuid(7)) @db.Uuid
+  name        String @unique @db.VarChar(120)
+  description String
+  slug        String @unique @db.VarChar(140)
+
+  products Product[]
+
+  @@map("categories")
+}
+
+model Location {
+  id          String @id @default(uuid(7)) @db.Uuid
+  name        String @unique @db.VarChar(120)
+  description String
+
+  movements InventoryMovement[]
+
+  @@map("locations")
+}
+
+model ThirdParty {
+  id           String         @id @default(uuid(7)) @db.Uuid
+  name         String         @db.VarChar(200)
+  documentNit  String?        @map("document_nit") @db.VarChar(20)
+  type         ThirdPartyType
+  contactPhone String?        @map("contact_phone") @db.VarChar(30)
+
+  movements InventoryMovement[]
+
+  /// Un mismo NIT puede existir como CLIENTE y como PROVEEDOR, pero no duplicado
+  /// dentro del mismo tipo. PostgreSQL permite múltiples NULL en índices únicos.
+  @@unique([documentNit, type])
+  @@index([type, name])
+  @@index([name])
+  @@map("third_parties")
+}
+
+// -----------------------------------------------------------------------------
+// Productos
+// -----------------------------------------------------------------------------
+
+model Product {
+  id           String   @id @default(uuid(7)) @db.Uuid
+  sku          String   @unique @db.VarChar(50)
+  name         String   @db.VarChar(200)
+  description  String?
+  categoryId   String   @map("category_id") @db.Uuid
+  unitType     UnitType @map("unit_type")
+  /// Diámetro nominal en texto libre (p. ej. "1/2\"", "110 mm").
+  diameter     String?  @db.VarChar(30)
+  /// Stock consolidado; solo se modifica en la misma transacción que crea un InventoryMovement.
+  currentStock Int      @default(0) @map("current_stock")
+  minStock     Int      @map("min_stock")
+  /// Costo unitario en COP. Visible únicamente para el rol ADMIN.
+  unitCost     Decimal  @map("unit_cost") @db.Decimal(12, 2)
+  active       Boolean  @default(true)
+  createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt    DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  category  Category            @relation(fields: [categoryId], references: [id], onDelete: Restrict, onUpdate: Cascade)
+  movements InventoryMovement[]
+
+  @@index([categoryId])
+  @@index([active, categoryId])
+  @@index([name])
+  @@index([diameter])
+  @@map("products")
+}
+
+// -----------------------------------------------------------------------------
+// Kardex (inmutable)
+// -----------------------------------------------------------------------------
+
+/// Registro inmutable del Kardex: nunca se actualiza ni se elimina (sin updatedAt).
+/// `quantity` es la magnitud del movimiento (> 0); la dirección la determina `type`.
+/// Para AJUSTE, el signo real se obtiene de (newStock - previousStock).
+model InventoryMovement {
+  id            String       @id @default(uuid(7)) @db.Uuid
+  productId     String       @map("product_id") @db.Uuid
+  userId        String       @map("user_id") @db.Uuid
+  locationId    String       @map("location_id") @db.Uuid
+  thirdPartyId  String?      @map("third_party_id") @db.Uuid
+  type          MovementType
+  quantity      Int
+  previousStock Int          @map("previous_stock")
+  newStock      Int          @map("new_stock")
+  /// Documento soporte: factura, remisión, orden de producción, etc.
+  referenceDoc  String?      @map("reference_doc") @db.VarChar(60)
+  notes         String?
+  createdAt     DateTime     @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  // onDelete: Restrict protege la trazabilidad: no se puede borrar un producto,
+  // usuario, bodega o tercero que tenga movimientos registrados.
+  product    Product     @relation(fields: [productId], references: [id], onDelete: Restrict, onUpdate: Cascade)
+  user       User        @relation(fields: [userId], references: [id], onDelete: Restrict, onUpdate: Cascade)
+  location   Location    @relation(fields: [locationId], references: [id], onDelete: Restrict, onUpdate: Cascade)
+  thirdParty ThirdParty? @relation(fields: [thirdPartyId], references: [id], onDelete: Restrict, onUpdate: Cascade)
+
+  /// Kardex por producto en orden cronológico (consulta principal).
+  @@index([productId, createdAt(sort: Desc)])
+  @@index([locationId, createdAt(sort: Desc)])
+  @@index([userId, createdAt(sort: Desc)])
+  @@index([thirdPartyId, createdAt(sort: Desc)])
+  @@index([type, createdAt(sort: Desc)])
+  @@index([createdAt(sort: Desc)])
+  @@index([referenceDoc])
+  @@map("inventory_movements")
+}

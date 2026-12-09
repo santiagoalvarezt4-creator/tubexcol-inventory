@@ -1,10 +1,9 @@
 // =============================================================================
-// Tubexcol — Inventario y Kardex
-// Esquema Prisma (PostgreSQL) — sintaxis Prisma ORM 7, compatible con @prisma/client 7.x
+// Tubexcol — ERP de Manufactura, Inventarios, Trazabilidad y Kardex
+// Esquema Prisma (PostgreSQL) — Prisma ORM 7.10.1 (@prisma/adapter-pg)
 //
-// Prisma 7: la URL de conexión ya NO se declara en el datasource; se inyecta
-// desde prisma.config.ts (DATABASE_URL) y, en tiempo de ejecución, mediante el
-// driver adapter en src/lib/prisma.ts.
+// Prisma 7: la URL de conexión se inyecta desde prisma.config.ts (DATABASE_URL)
+// y en tiempo de ejecución mediante el driver adapter en src/lib/prisma.ts.
 // =============================================================================
 
 generator client {
@@ -20,11 +19,11 @@ datasource db {
 // Enums
 // -----------------------------------------------------------------------------
 
-/// ADMIN: acceso total y único rol con visibilidad de costos y valorización.
-/// BODEGUERO: registra entradas, salidas, devoluciones y mermas (sin costos).
-/// VENTAS: solo consulta de stock en tiempo real.
 enum Role {
   ADMIN
+  LOGISTICA
+  CONTABILIDAD
+  PRODUCCION
   BODEGUERO
   VENTAS
 }
@@ -35,23 +34,74 @@ enum ThirdPartyType {
   PRODUCCION_INTERNA
 }
 
+enum ItemType {
+  MATERIA_PRIMA
+  INSUMO_CONSUMIBLE
+  COMPUESTO
+  SEMI_ELABORADO
+  PRODUCTO_TERMINADO
+  SCRAP
+}
+
 enum UnitType {
-  UNIDAD_6M
-  PIEZA
+  KG
+  UNIDAD
   METRO_LINEAL
+  PIEZA
   GALON
 }
 
+enum ReceiptStatus {
+  PENDIENTE_LOGISTICA
+  PENDIENTE_CONTABILIDAD
+  APROBADO_ALMACEN
+  RECHAZADO
+}
+
+enum ProductionOrderStatus {
+  PROGRAMADA
+  EN_PROCESO
+  FINALIZADA
+  CANCELADA
+}
+
+enum LotStatus {
+  EN_PRODUCCION
+  EN_ALMACEN
+  EN_TRANSPORTE
+  DEFECTUOSO_REPROCESO
+  DESPACHADO
+}
+
+enum ReservationStatus {
+  ACTIVA_BLOQUEADA
+  DESPACHADA
+  CANCELADA
+}
+
+enum SaleOrderStatus {
+  PENDIENTE_PRODUCCION
+  LISTO_ALMACEN
+  EN_TRANSPORTE
+  ENTREGADO
+  DEVOLUCION_PARCIAL
+  DEVOLUCION_TOTAL
+}
+
 enum MovementType {
-  ENTRADA
-  SALIDA
+  ENTRADA_MP
+  CONSUMO_PRODUCCION
+  PRODUCCION_TERMINADA
+  SCRAP_GENERADO
+  RESERVA_BLOQUEADA
+  LIBERACION_RESERVA
+  VENTA_SALIDA
+  DEVOLUCION_CLIENTE
   AJUSTE
-  DEVOLUCION
-  MERMA
 }
 
 // -----------------------------------------------------------------------------
-// Seguridad
+// Seguridad y Usuarios
 // -----------------------------------------------------------------------------
 
 model User {
@@ -64,14 +114,19 @@ model User {
   createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt    DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
 
-  movements InventoryMovement[]
+  receivedReceipts         RawMaterialReceipt[] @relation("ReceiptReceivedBy")
+  validatedReceipts        RawMaterialReceipt[] @relation("ReceiptValidatedBy")
+  operatedProductionOrders ProductionOrder[]    @relation("ProductionOrderOperator")
+  createdReservations      StockReservation[]   @relation("ReservationCreatedBy")
+  createdSales             SaleOrder[]          @relation("SaleCreatedBy")
+  movements                InventoryMovement[]
 
   @@index([role, active])
   @@map("users")
 }
 
 // -----------------------------------------------------------------------------
-// Catálogos
+// Catálogos Base: Categorías, Ubicaciones, Terceros y Máquinas
 // -----------------------------------------------------------------------------
 
 model Category {
@@ -80,7 +135,7 @@ model Category {
   description String
   slug        String @unique @db.VarChar(140)
 
-  products Product[]
+  items Item[]
 
   @@map("categories")
 }
@@ -90,6 +145,7 @@ model Location {
   name        String @unique @db.VarChar(120)
   description String
 
+  lots      InventoryLot[]
   movements InventoryMovement[]
 
   @@map("locations")
@@ -102,82 +158,308 @@ model ThirdParty {
   type         ThirdPartyType
   contactPhone String?        @map("contact_phone") @db.VarChar(30)
 
-  movements InventoryMovement[]
+  suppliedReceipts  RawMaterialReceipt[] @relation("ReceiptSupplier")
+  stockReservations StockReservation[]   @relation("ReservationClient")
+  saleOrders        SaleOrder[]          @relation("SaleClient")
+  movements         InventoryMovement[]
 
-  /// Un mismo NIT puede existir como CLIENTE y como PROVEEDOR, pero no duplicado
-  /// dentro del mismo tipo. PostgreSQL permite múltiples NULL en índices únicos.
   @@unique([documentNit, type])
   @@index([type, name])
   @@index([name])
   @@map("third_parties")
 }
 
-// -----------------------------------------------------------------------------
-// Productos
-// -----------------------------------------------------------------------------
+model Machine {
+  id            String   @id @default(uuid(7)) @db.Uuid
+  code          String   @unique @db.VarChar(30)
+  name          String   @db.VarChar(120)
+  currentItemId String?  @map("current_item_id") @db.Uuid
+  active        Boolean  @default(true)
+  createdAt     DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt     DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
 
-model Product {
-  id           String   @id @default(uuid(7)) @db.Uuid
-  sku          String   @unique @db.VarChar(50)
-  name         String   @db.VarChar(200)
-  description  String?
-  categoryId   String   @map("category_id") @db.Uuid
-  unitType     UnitType @map("unit_type")
-  /// Diámetro nominal en texto libre (p. ej. "1/2\"", "110 mm").
-  diameter     String?  @db.VarChar(30)
-  /// Stock consolidado; solo se modifica en la misma transacción que crea un InventoryMovement.
-  currentStock Int      @default(0) @map("current_stock")
-  minStock     Int      @map("min_stock")
-  /// Costo unitario en COP. Visible únicamente para el rol ADMIN.
-  unitCost     Decimal  @map("unit_cost") @db.Decimal(12, 2)
-  active       Boolean  @default(true)
-  createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
-  updatedAt    DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+  currentItem      Item?             @relation("MachineCurrentItem", fields: [currentItemId], references: [id], onDelete: Restrict, onUpdate: Cascade)
+  productionOrders ProductionOrder[]
 
-  category  Category            @relation(fields: [categoryId], references: [id], onDelete: Restrict, onUpdate: Cascade)
-  movements InventoryMovement[]
-
-  @@index([categoryId])
-  @@index([active, categoryId])
-  @@index([name])
-  @@index([diameter])
-  @@map("products")
+  @@index([active])
+  @@index([currentItemId])
+  @@map("machines")
 }
 
 // -----------------------------------------------------------------------------
-// Kardex (inmutable)
+// Maestro Unificado de Ítems (Materias Primas, Compuestos, Scrap y Productos)
 // -----------------------------------------------------------------------------
 
-/// Registro inmutable del Kardex: nunca se actualiza ni se elimina (sin updatedAt).
-/// `quantity` es la magnitud del movimiento (> 0); la dirección la determina `type`.
-/// Para AJUSTE, el signo real se obtiene de (newStock - previousStock).
-model InventoryMovement {
-  id            String       @id @default(uuid(7)) @db.Uuid
-  productId     String       @map("product_id") @db.Uuid
-  userId        String       @map("user_id") @db.Uuid
-  locationId    String       @map("location_id") @db.Uuid
-  thirdPartyId  String?      @map("third_party_id") @db.Uuid
-  type          MovementType
-  quantity      Int
-  previousStock Int          @map("previous_stock")
-  newStock      Int          @map("new_stock")
-  /// Documento soporte: factura, remisión, orden de producción, etc.
-  referenceDoc  String?      @map("reference_doc") @db.VarChar(60)
+model Item {
+  id            String   @id @default(uuid(7)) @db.Uuid
+  sku           String   @unique @db.VarChar(50)
+  barcode       String   @unique @db.VarChar(64)
+  name          String   @db.VarChar(200)
+  description   String?
+  itemType      ItemType @map("item_type")
+  isCustomTube  Boolean  @default(false) @map("is_custom_tube")
+  categoryId    String   @map("category_id") @db.Uuid
+  unitType      UnitType @map("unit_type")
+  diameter      String?  @db.VarChar(30)
+  lengthMeters  Decimal? @map("length_meters") @db.Decimal(8, 2)
+  currentStock  Decimal  @default(0) @map("current_stock") @db.Decimal(12, 3)
+  reservedStock Decimal  @default(0) @map("reserved_stock") @db.Decimal(12, 3)
+  minStock      Decimal  @default(0) @map("min_stock") @db.Decimal(12, 3)
+  /// Costo unitario en COP. Visible únicamente para ADMIN y CONTABILIDAD.
+  unitCost      Decimal  @map("unit_cost") @db.Decimal(12, 2)
+  active        Boolean  @default(true)
+  createdAt     DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt     DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  category            Category             @relation(fields: [categoryId], references: [id], onDelete: Restrict, onUpdate: Cascade)
+  assignedMachines    Machine[]            @relation("MachineCurrentItem")
+  outputRecipes       Recipe[]             @relation("RecipeOutputItem")
+  usedInRecipes       RecipeIngredient[]   @relation("RecipeMaterialItem")
+  rawMaterialReceipts RawMaterialReceipt[]
+  productionOrders    ProductionOrder[]
+  lots                InventoryLot[]
+  reservations        StockReservation[]
+  saleItems           SaleOrderItem[]
+  movements           InventoryMovement[]
+
+  @@index([categoryId])
+  @@index([itemType, active])
+  @@index([active, categoryId])
+  @@index([isCustomTube])
+  @@index([name])
+  @@index([diameter])
+  @@map("items")
+}
+
+// -----------------------------------------------------------------------------
+// Formulación / Recetas de Manufactura
+// -----------------------------------------------------------------------------
+
+model Recipe {
+  id             String   @id @default(uuid(7)) @db.Uuid
+  code           String   @unique @db.VarChar(40)
+  name           String   @db.VarChar(160)
+  outputItemId   String   @map("output_item_id") @db.Uuid
+  outputQuantity Decimal  @map("output_quantity") @db.Decimal(12, 3)
+  active         Boolean  @default(true)
+  notes          String?
+  createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  outputItem       Item               @relation("RecipeOutputItem", fields: [outputItemId], references: [id], onDelete: Restrict, onUpdate: Cascade)
+  ingredients      RecipeIngredient[]
+  productionOrders ProductionOrder[]
+
+  @@index([outputItemId, active])
+  @@map("recipes")
+}
+
+model RecipeIngredient {
+  id               String  @id @default(uuid(7)) @db.Uuid
+  recipeId         String  @map("recipe_id") @db.Uuid
+  materialItemId   String  @map("material_item_id") @db.Uuid
+  quantityRequired Decimal @map("quantity_required") @db.Decimal(12, 3)
+
+  recipe       Recipe @relation(fields: [recipeId], references: [id], onDelete: Restrict, onUpdate: Cascade)
+  materialItem Item   @relation("RecipeMaterialItem", fields: [materialItemId], references: [id], onDelete: Restrict, onUpdate: Cascade)
+
+  @@unique([recipeId, materialItemId])
+  @@index([materialItemId])
+  @@map("recipe_ingredients")
+}
+
+// -----------------------------------------------------------------------------
+// Recepción de Materia Prima (Bodeguero -> Logística -> Contabilidad -> Almacén)
+// -----------------------------------------------------------------------------
+
+model RawMaterialReceipt {
+  id            String        @id @default(uuid(7)) @db.Uuid
+  receiptCode   String        @unique @map("receipt_code") @db.VarChar(40)
+  itemId        String        @map("item_id") @db.Uuid
+  supplierId    String        @map("supplier_id") @db.Uuid
+  quantity      Decimal       @db.Decimal(12, 3)
+  unitCost      Decimal       @map("unit_cost") @db.Decimal(12, 2)
+  status        ReceiptStatus @default(PENDIENTE_LOGISTICA)
+  receivedById  String        @map("received_by_id") @db.Uuid
+  validatedById String?       @map("validated_by_id") @db.Uuid
   notes         String?
-  createdAt     DateTime     @default(now()) @map("created_at") @db.Timestamptz(3)
+  createdAt     DateTime      @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt     DateTime      @updatedAt @map("updated_at") @db.Timestamptz(3)
 
-  // onDelete: Restrict protege la trazabilidad: no se puede borrar un producto,
-  // usuario, bodega o tercero que tenga movimientos registrados.
-  product    Product     @relation(fields: [productId], references: [id], onDelete: Restrict, onUpdate: Cascade)
-  user       User        @relation(fields: [userId], references: [id], onDelete: Restrict, onUpdate: Cascade)
-  location   Location    @relation(fields: [locationId], references: [id], onDelete: Restrict, onUpdate: Cascade)
-  thirdParty ThirdParty? @relation(fields: [thirdPartyId], references: [id], onDelete: Restrict, onUpdate: Cascade)
+  item        Item       @relation(fields: [itemId], references: [id], onDelete: Restrict, onUpdate: Cascade)
+  supplier    ThirdParty @relation("ReceiptSupplier", fields: [supplierId], references: [id], onDelete: Restrict, onUpdate: Cascade)
+  receivedBy  User       @relation("ReceiptReceivedBy", fields: [receivedById], references: [id], onDelete: Restrict, onUpdate: Cascade)
+  validatedBy User?      @relation("ReceiptValidatedBy", fields: [validatedById], references: [id], onDelete: Restrict, onUpdate: Cascade)
 
-  /// Kardex por producto en orden cronológico (consulta principal).
-  @@index([productId, createdAt(sort: Desc)])
+  @@index([status, createdAt(sort: Desc)])
+  @@index([itemId, createdAt(sort: Desc)])
+  @@index([supplierId, createdAt(sort: Desc)])
+  @@index([receivedById])
+  @@index([validatedById])
+  @@map("raw_material_receipts")
+}
+
+// -----------------------------------------------------------------------------
+// Órdenes de Producción y Lotes con Código de Barras
+// -----------------------------------------------------------------------------
+
+model ProductionOrder {
+  id               String                @id @default(uuid(7)) @db.Uuid
+  orderCode        String                @unique @map("order_code") @db.VarChar(40)
+  itemId           String                @map("item_id") @db.Uuid
+  recipeId         String                @map("recipe_id") @db.Uuid
+  machineId        String                @map("machine_id") @db.Uuid
+  targetQuantity   Decimal               @map("target_quantity") @db.Decimal(12, 3)
+  producedQuantity Decimal               @default(0) @map("produced_quantity") @db.Decimal(12, 3)
+  scrapQuantityKg  Decimal               @default(0) @map("scrap_quantity_kg") @db.Decimal(12, 3)
+  status           ProductionOrderStatus @default(PROGRAMADA)
+  commitmentDate   DateTime?             @map("commitment_date") @db.Timestamptz(3)
+  operatorId       String                @map("operator_id") @db.Uuid
+  notes            String?
+  createdAt        DateTime              @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt        DateTime              @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  item      Item                @relation(fields: [itemId], references: [id], onDelete: Restrict, onUpdate: Cascade)
+  recipe    Recipe              @relation(fields: [recipeId], references: [id], onDelete: Restrict, onUpdate: Cascade)
+  machine   Machine             @relation(fields: [machineId], references: [id], onDelete: Restrict, onUpdate: Cascade)
+  operator  User                @relation("ProductionOrderOperator", fields: [operatorId], references: [id], onDelete: Restrict, onUpdate: Cascade)
+  lots      InventoryLot[]
+  movements InventoryMovement[]
+
+  @@index([status, createdAt(sort: Desc)])
+  @@index([machineId, status])
+  @@index([itemId, status])
+  @@index([recipeId])
+  @@index([operatorId])
+  @@index([commitmentDate])
+  @@map("production_orders")
+}
+
+model InventoryLot {
+  id                String    @id @default(uuid(7)) @db.Uuid
+  lotBarcode        String    @unique @map("lot_barcode") @db.VarChar(64)
+  itemId            String    @map("item_id") @db.Uuid
+  productionOrderId String?   @map("production_order_id") @db.Uuid
+  locationId        String    @map("location_id") @db.Uuid
+  quantity          Decimal   @db.Decimal(12, 3)
+  status            LotStatus @default(EN_ALMACEN)
+  createdAt         DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt         DateTime  @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  item            Item                @relation(fields: [itemId], references: [id], onDelete: Restrict, onUpdate: Cascade)
+  productionOrder ProductionOrder?    @relation(fields: [productionOrderId], references: [id], onDelete: Restrict, onUpdate: Cascade)
+  location        Location            @relation(fields: [locationId], references: [id], onDelete: Restrict, onUpdate: Cascade)
+  movements       InventoryMovement[]
+
+  @@index([itemId, status])
+  @@index([locationId, status])
+  @@index([status, createdAt(sort: Desc)])
+  @@index([productionOrderId])
+  @@map("inventory_lots")
+}
+
+// -----------------------------------------------------------------------------
+// Reservas Bloqueadas y Órdenes de Venta
+// -----------------------------------------------------------------------------
+
+model StockReservation {
+  id              String            @id @default(uuid(7)) @db.Uuid
+  reservationCode String            @unique @map("reservation_code") @db.VarChar(40)
+  itemId          String            @map("item_id") @db.Uuid
+  clientId        String            @map("client_id") @db.Uuid
+  quantity        Decimal           @db.Decimal(12, 3)
+  status          ReservationStatus @default(ACTIVA_BLOQUEADA)
+  commitmentDate  DateTime?         @map("commitment_date") @db.Timestamptz(3)
+  createdById     String            @map("created_by_id") @db.Uuid
+  notes           String?
+  createdAt       DateTime          @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt       DateTime          @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  item      Item       @relation(fields: [itemId], references: [id], onDelete: Restrict, onUpdate: Cascade)
+  client    ThirdParty @relation("ReservationClient", fields: [clientId], references: [id], onDelete: Restrict, onUpdate: Cascade)
+  createdBy User       @relation("ReservationCreatedBy", fields: [createdById], references: [id], onDelete: Restrict, onUpdate: Cascade)
+
+  @@index([itemId, status])
+  @@index([clientId, status])
+  @@index([status, commitmentDate])
+  @@index([createdById])
+  @@map("stock_reservations")
+}
+
+model SaleOrder {
+  id             String          @id @default(uuid(7)) @db.Uuid
+  saleCode       String          @unique @map("sale_code") @db.VarChar(40)
+  clientId       String          @map("client_id") @db.Uuid
+  status         SaleOrderStatus @default(LISTO_ALMACEN)
+  commitmentDate DateTime?       @map("commitment_date") @db.Timestamptz(3)
+  createdById    String          @map("created_by_id") @db.Uuid
+  notes          String?
+  createdAt      DateTime        @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt      DateTime        @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  client    ThirdParty          @relation("SaleClient", fields: [clientId], references: [id], onDelete: Restrict, onUpdate: Cascade)
+  createdBy User                @relation("SaleCreatedBy", fields: [createdById], references: [id], onDelete: Restrict, onUpdate: Cascade)
+  items     SaleOrderItem[]
+  movements InventoryMovement[]
+
+  @@index([clientId, createdAt(sort: Desc)])
+  @@index([status, createdAt(sort: Desc)])
+  @@index([commitmentDate])
+  @@index([createdById])
+  @@map("sale_orders")
+}
+
+model SaleOrderItem {
+  id               String  @id @default(uuid(7)) @db.Uuid
+  saleOrderId      String  @map("sale_order_id") @db.Uuid
+  itemId           String  @map("item_id") @db.Uuid
+  quantitySold     Decimal @map("quantity_sold") @db.Decimal(12, 3)
+  quantityReturned Decimal @default(0) @map("quantity_returned") @db.Decimal(12, 3)
+  unitPrice        Decimal @map("unit_price") @db.Decimal(12, 2)
+
+  saleOrder SaleOrder @relation(fields: [saleOrderId], references: [id], onDelete: Restrict, onUpdate: Cascade)
+  item      Item      @relation(fields: [itemId], references: [id], onDelete: Restrict, onUpdate: Cascade)
+
+  @@unique([saleOrderId, itemId])
+  @@index([itemId])
+  @@map("sale_order_items")
+}
+
+// -----------------------------------------------------------------------------
+// Kardex Inmutable (sin updatedAt)
+// -----------------------------------------------------------------------------
+
+model InventoryMovement {
+  id                String       @id @default(uuid(7)) @db.Uuid
+  itemId            String       @map("item_id") @db.Uuid
+  userId            String       @map("user_id") @db.Uuid
+  locationId        String       @map("location_id") @db.Uuid
+  thirdPartyId      String?      @map("third_party_id") @db.Uuid
+  lotId             String?      @map("lot_id") @db.Uuid
+  saleOrderId       String?      @map("sale_order_id") @db.Uuid
+  productionOrderId String?      @map("production_order_id") @db.Uuid
+  type              MovementType
+  quantity          Decimal      @db.Decimal(12, 3)
+  previousStock     Decimal      @map("previous_stock") @db.Decimal(12, 3)
+  newStock          Decimal      @map("new_stock") @db.Decimal(12, 3)
+  referenceDoc      String?      @map("reference_doc") @db.VarChar(60)
+  notes             String?
+  createdAt         DateTime     @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  item            Item             @relation(fields: [itemId], references: [id], onDelete: Restrict, onUpdate: Cascade)
+  user            User             @relation(fields: [userId], references: [id], onDelete: Restrict, onUpdate: Cascade)
+  location        Location         @relation(fields: [locationId], references: [id], onDelete: Restrict, onUpdate: Cascade)
+  thirdParty      ThirdParty?      @relation(fields: [thirdPartyId], references: [id], onDelete: Restrict, onUpdate: Cascade)
+  lot             InventoryLot?    @relation(fields: [lotId], references: [id], onDelete: Restrict, onUpdate: Cascade)
+  saleOrder       SaleOrder?       @relation(fields: [saleOrderId], references: [id], onDelete: Restrict, onUpdate: Cascade)
+  productionOrder ProductionOrder? @relation(fields: [productionOrderId], references: [id], onDelete: Restrict, onUpdate: Cascade)
+
+  @@index([itemId, createdAt(sort: Desc)])
   @@index([locationId, createdAt(sort: Desc)])
   @@index([userId, createdAt(sort: Desc)])
   @@index([thirdPartyId, createdAt(sort: Desc)])
+  @@index([lotId, createdAt(sort: Desc)])
+  @@index([saleOrderId, createdAt(sort: Desc)])
+  @@index([productionOrderId, createdAt(sort: Desc)])
   @@index([type, createdAt(sort: Desc)])
   @@index([createdAt(sort: Desc)])
   @@index([referenceDoc])

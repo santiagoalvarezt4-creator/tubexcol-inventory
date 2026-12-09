@@ -1,9 +1,15 @@
 import "dotenv/config";
 import { hash } from "bcryptjs";
 import {
+  ItemType,
+  LotStatus,
   MovementType,
   Prisma,
+  ProductionOrderStatus,
+  ReceiptStatus,
+  ReservationStatus,
   Role,
+  SaleOrderStatus,
   ThirdPartyType,
   UnitType,
 } from "../src/generated/prisma/client";
@@ -12,8 +18,9 @@ import { prisma } from "../src/lib/prisma";
 const SEED_PASSWORD_PLAINTEXT = "Tubexcol2026*";
 const BCRYPT_SALT_ROUNDS = 10;
 
-// UUIDs determinísticos para registros sin clave natural única (producción interna y Kardex semilla)
-const INTERNAL_PRODUCTION_ID = "01950000-0000-7000-8000-000000000004";
+// UUIDs determinísticos para registros sin clave natural única (líneas internas y Kardex semilla)
+const INTERNAL_LINE_1_ID = "01950000-0000-7000-8000-000000000004";
+const INTERNAL_LINE_2_ID = "01950000-0000-7000-8000-000000000005";
 
 interface SeedUser {
   readonly email: string;
@@ -40,27 +47,53 @@ interface SeedExternalThirdParty {
   readonly contactPhone: string;
 }
 
-interface SeedProduct {
+interface SeedItem {
   readonly sku: string;
+  readonly barcode: string;
   readonly name: string;
   readonly description: string;
+  readonly itemType: ItemType;
+  readonly isCustomTube?: boolean;
   readonly categorySlug: string;
   readonly unitType: UnitType;
   readonly diameter: string | null;
-  /** Stock inicial al crear el producto cuando no se construye desde movimientos semilla. */
-  readonly initialStockOnCreate: number;
-  readonly minStock: number;
+  readonly lengthMeters: string | null;
+  readonly initialStockOnCreate: string;
+  readonly minStock: string;
   readonly unitCostCop: string;
+}
+
+interface SeedMachine {
+  readonly code: string;
+  readonly name: string;
+  readonly currentItemSku: string | null;
+}
+
+interface SeedRecipeIngredient {
+  readonly materialSku: string;
+  readonly quantityRequired: string;
+}
+
+interface SeedRecipe {
+  readonly code: string;
+  readonly name: string;
+  readonly outputItemSku: string;
+  readonly outputQuantity: string;
+  readonly notes: string;
+  readonly ingredients: readonly SeedRecipeIngredient[];
 }
 
 interface SeedMovement {
   readonly id: string;
-  readonly productSku: string;
+  readonly itemSku: string;
   readonly userEmail: string;
   readonly locationName: string;
-  readonly thirdPartyKey: string;
+  readonly thirdPartyKey: string | null;
+  readonly lotBarcode: string | null;
+  readonly saleCode: string | null;
+  readonly productionOrderCode: string | null;
   readonly type: MovementType;
-  readonly quantity: number;
+  readonly quantity: string;
   readonly referenceDoc: string;
   readonly notes: string;
   readonly createdAt: Date;
@@ -73,8 +106,23 @@ const USERS: readonly SeedUser[] = [
     role: Role.ADMIN,
   },
   {
+    email: "logistica@tubexcol.com",
+    name: "Andrés Felipe Vargas (Logística)",
+    role: Role.LOGISTICA,
+  },
+  {
+    email: "contabilidad@tubexcol.com",
+    name: "Diana Patricia Morales (Contabilidad)",
+    role: Role.CONTABILIDAD,
+  },
+  {
+    email: "produccion@tubexcol.com",
+    name: "Héctor Fabio Quintero (Jefe de Extrusión)",
+    role: Role.PRODUCCION,
+  },
+  {
     email: "bodega@tubexcol.com",
-    name: "Jorge Iván Ramírez (Jefe de Almacén)",
+    name: "Jorge Iván Ramírez (Almacén PT)",
     role: Role.BODEGUERO,
   },
   {
@@ -84,9 +132,6 @@ const USERS: readonly SeedUser[] = [
   },
 ];
 
-/**
- * Portafolio oficial de Tubexcol (tubexcol.com): 6 líneas de tubería + accesorios y soldaduras.
- */
 const CATEGORIES: readonly SeedCategory[] = [
   {
     name: "PVC Presión",
@@ -130,32 +175,39 @@ const CATEGORIES: readonly SeedCategory[] = [
     description:
       "Codos, tees, uniones y reducciones en PVC, además de soldaduras y limpiadores para unión de tubería.",
   },
-];
-
-/** Categorías de versiones anteriores del seed; se eliminan solo si ya no tienen productos. */
-const OBSOLETE_CATEGORY_SLUGS: readonly string[] = [
-  "tuberia-sanitaria",
-  "tuberia-presion",
-  "tuberia-conduit-electrica",
-  "accesorios-pvc",
-  "soldaduras-limpiadores",
+  {
+    name: "Materias Primas y Compuestos",
+    slug: "materias-primas-compuestos",
+    description:
+      "Resina PVC suspensión, aditivos, estabilizantes, cargas minerales y scrap molido reutilizable en extrusión.",
+  },
 ];
 
 const LOCATIONS: readonly SeedLocation[] = [
   {
-    name: "Bodega Principal",
+    name: "Almacén Materias Primas",
     description:
-      "Almacén cubierto principal para accesorios, químicos, soldaduras y tubería de diámetro menor.",
+      "Bodega de silos, big-bags y sacos de resina PVC, carbonato de calcio, ceras y estabilizantes térmicos.",
   },
   {
-    name: "Patio Tubería Pesada",
+    name: "Planta Extrusión",
     description:
-      'Patio exterior techado para almacenamiento en estibas de tubería PVC de 2" a 4" en tramos de 6 metros.',
+      "Nave industrial de líneas de extrusión, enfriamiento, acampanado y control dimensional en línea.",
   },
   {
-    name: "Zona de Merma/Reproceso",
+    name: "Bodega Producto Terminado",
     description:
-      "Área controlada de cuarentena para producto no conforme, averías de patio y material destinado a molino de reproceso.",
+      "Almacén y patios techados de tubería PVC conforme, accesorios y soldaduras listos para venta o reserva.",
+  },
+  {
+    name: "Zona Despachos",
+    description:
+      "Muelle de alistamiento, verificación por código de barras y cargue de vehículos hacia clientes.",
+  },
+  {
+    name: "Zona Scrap / Reproceso",
+    description:
+      "Área de cuarentena y molino para tubería no conforme, recortes de arranque y scrap PVC molido.",
   },
 ];
 
@@ -181,255 +233,498 @@ const EXTERNAL_THIRD_PARTIES: readonly SeedExternalThirdParty[] = [
     type: ThirdPartyType.PROVEEDOR,
     contactPhone: "+57 605 668 5100",
   },
+  {
+    key: "quimicos-valle",
+    name: "Químicos Industriales del Valle S.A.S.",
+    documentNit: "900614780-5",
+    type: ThirdPartyType.PROVEEDOR,
+    contactPhone: "+57 602 485 3390",
+  },
 ];
 
-const PRODUCTS: readonly SeedProduct[] = [
+const ITEMS: readonly SeedItem[] = [
+  // --- Materias Primas e Insumos en KG ---
+  {
+    sku: "MP-RES-K67",
+    barcode: "TBX-MP-RES-K67",
+    name: "Resina PVC Suspensión K-67",
+    description:
+      "Resina homopolímero de cloruro de polivinilo grado tubería rígida K-67 en big-bags de 1.000 kg.",
+    itemType: ItemType.MATERIA_PRIMA,
+    categorySlug: "materias-primas-compuestos",
+    unitType: UnitType.KG,
+    diameter: null,
+    lengthMeters: null,
+    // Stock construido mediante ENTRADA_MP (+5000.000) y CONSUMO_PRODUCCION (-310.000) -> 4690.000 kg
+    initialStockOnCreate: "0.000",
+    minStock: "1500.000",
+    unitCostCop: "5200.00",
+  },
+  {
+    sku: "MP-CER-PAR",
+    barcode: "TBX-MP-CER-PAR",
+    name: "Cera Parafínica Industrial",
+    description:
+      "Lubricante externo de parafina refinada para control de fricción en cabezal de extrusión.",
+    itemType: ItemType.MATERIA_PRIMA,
+    categorySlug: "materias-primas-compuestos",
+    unitType: UnitType.KG,
+    diameter: null,
+    lengthMeters: null,
+    initialStockOnCreate: "450.000",
+    minStock: "120.000",
+    unitCostCop: "8900.00",
+  },
+  {
+    sku: "MP-CAR-CAL",
+    barcode: "TBX-MP-CAR-CAL",
+    name: "Carbonato de Calcio Micronizado",
+    description:
+      "Carga mineral de carbonato de calcio tratado con ácido esteárico para rigidez y acabado superficial.",
+    itemType: ItemType.MATERIA_PRIMA,
+    categorySlug: "materias-primas-compuestos",
+    unitType: UnitType.KG,
+    diameter: null,
+    lengthMeters: null,
+    initialStockOnCreate: "2400.000",
+    minStock: "800.000",
+    unitCostCop: "950.00",
+  },
+  {
+    sku: "MP-EST-CAZN",
+    barcode: "TBX-MP-EST-CAZN",
+    name: "Estabilizante Térmico Ca-Zn",
+    description:
+      "Estabilizante térmico libre de plomo base Calcio-Zinc apto para tubería de agua potable y sanitaria.",
+    itemType: ItemType.MATERIA_PRIMA,
+    categorySlug: "materias-primas-compuestos",
+    unitType: UnitType.KG,
+    diameter: null,
+    lengthMeters: null,
+    initialStockOnCreate: "380.000",
+    minStock: "150.000",
+    unitCostCop: "16400.00",
+  },
+  {
+    sku: "SCR-PVC-MOL",
+    barcode: "TBX-SCR-PVC-MOL",
+    name: "Scrap PVC Molido Reutilizable",
+    description:
+      "PVC rígido limpio recuperado de arranques y rechazos dimensionales, triturado para reformulación.",
+    itemType: ItemType.SCRAP,
+    categorySlug: "materias-primas-compuestos",
+    unitType: UnitType.KG,
+    diameter: null,
+    lengthMeters: null,
+    initialStockOnCreate: "620.000",
+    minStock: "200.000",
+    unitCostCop: "2100.00",
+  },
+
+  // --- Productos Terminados Tubexcol (6 líneas + accesorios + tubo especial a medida) ---
   {
     sku: "TUB-SAN-4-6M",
+    barcode: "TBX-TUB-SAN-4-6M",
     name: 'Tubo PVC Sanitario 4" x 6m (NTC 1087)',
     description:
       "Tubería PVC sanitaria color amarillo/crema de 4 pulgadas, longitud 6 metros, unión campana soldada.",
+    itemType: ItemType.PRODUCTO_TERMINADO,
     categorySlug: "tuberia-sanitaria-aguas-lluvias",
-    unitType: UnitType.UNIDAD_6M,
+    unitType: UnitType.UNIDAD,
     diameter: '4"',
-    // Stock final 75 construido desde M1 (+120) y M2 (-45)
-    initialStockOnCreate: 0,
-    minStock: 50,
+    lengthMeters: "6.00",
+    initialStockOnCreate: "75.000",
+    minStock: "50.000",
     unitCostCop: "48500.00",
   },
   {
     sku: "TUB-SAN-3-6M",
+    barcode: "TBX-TUB-SAN-3-6M",
     name: 'Tubo PVC Sanitario 3" x 6m (NTC 1087)',
     description:
       "Tubería PVC sanitaria de 3 pulgadas, longitud 6 metros, para bajantes y desagües residenciales.",
+    itemType: ItemType.PRODUCTO_TERMINADO,
     categorySlug: "tuberia-sanitaria-aguas-lluvias",
-    unitType: UnitType.UNIDAD_6M,
+    unitType: UnitType.UNIDAD,
     diameter: '3"',
-    // Stock final 28 (BAJO STOCK vs minStock 40) construido desde M3 (+40) y M4 (-12 MERMA)
-    initialStockOnCreate: 0,
-    minStock: 40,
+    lengthMeters: "6.00",
+    // En DB vacía arranca en 0 y recibe +100 (OP-2026-0010), reserva 30 (RES-2026-0001) y venta -20 (VTA-2026-0001)
+    initialStockOnCreate: "0.000",
+    minStock: "40.000",
     unitCostCop: "34200.00",
   },
   {
     sku: "TUB-SAN-2-6M",
+    barcode: "TBX-TUB-SAN-2-6M",
     name: 'Tubo PVC Sanitario 2" x 6m (NTC 1087)',
     description:
       "Tubería PVC sanitaria de 2 pulgadas, longitud 6 metros, para ramales de ventilación y lavamanos.",
+    itemType: ItemType.PRODUCTO_TERMINADO,
     categorySlug: "tuberia-sanitaria-aguas-lluvias",
-    unitType: UnitType.UNIDAD_6M,
+    unitType: UnitType.UNIDAD,
     diameter: '2"',
-    initialStockOnCreate: 95,
-    minStock: 60,
+    lengthMeters: "6.00",
+    initialStockOnCreate: "95.000",
+    minStock: "60.000",
     unitCostCop: "21800.00",
   },
   {
     sku: "TUB-PRE-12-6M",
+    barcode: "TBX-TUB-PRE-12-6M",
     name: 'Tubo PVC Presión RDE 9 1/2" x 6m (NTC 382)',
     description:
       "Tubería PVC blanca de alta presión RDE 9 (500 PSI) de 1/2 pulgada, longitud 6 metros, apta para agua potable.",
+    itemType: ItemType.PRODUCTO_TERMINADO,
     categorySlug: "pvc-presion",
-    unitType: UnitType.UNIDAD_6M,
+    unitType: UnitType.UNIDAD,
     diameter: '1/2"',
-    // Stock final 150 construido desde M5 (+200), M6 (-60) y M7 (+10 DEVOLUCION)
-    initialStockOnCreate: 0,
-    minStock: 100,
+    lengthMeters: "6.00",
+    initialStockOnCreate: "150.000",
+    minStock: "100.000",
     unitCostCop: "12900.00",
   },
   {
     sku: "TUB-PRE-2-6M",
+    barcode: "TBX-TUB-PRE-2-6M",
     name: 'Tubo PVC Presión RDE 21 2" x 6m (NTC 382)',
     description:
       "Tubería PVC presión RDE 21 (200 PSI) de 2 pulgadas, longitud 6 metros, para redes hidráulicas y riego.",
+    itemType: ItemType.PRODUCTO_TERMINADO,
     categorySlug: "pvc-presion",
-    unitType: UnitType.UNIDAD_6M,
+    unitType: UnitType.UNIDAD,
     diameter: '2"',
-    initialStockOnCreate: 62,
-    minStock: 45,
+    lengthMeters: "6.00",
+    initialStockOnCreate: "62.000",
+    minStock: "45.000",
     unitCostCop: "38900.00",
   },
   {
     sku: "TUB-CON-12-ML",
+    barcode: "TBX-TUB-CON-12-ML",
     name: 'Tubería Conduit PVC Pesada 1/2" (NTC 979)',
     description:
       "Tubería conduit PVC verde/gris tipo pesado de 1/2 pulgada vendida por metro lineal para instalaciones eléctricas RETIE.",
+    itemType: ItemType.PRODUCTO_TERMINADO,
     categorySlug: "tuberia-pvc-conduit",
     unitType: UnitType.METRO_LINEAL,
     diameter: '1/2"',
-    // Stock 180 (BAJO STOCK vs minStock 300)
-    initialStockOnCreate: 180,
-    minStock: 300,
+    lengthMeters: null,
+    initialStockOnCreate: "180.000",
+    minStock: "300.000",
     unitCostCop: "3650.00",
   },
   {
+    sku: "TUB-VEN-2-6M",
+    barcode: "TBX-TUB-VEN-2-6M",
+    name: 'Tubo PVC Ventilación 2" x 6m (NTC 1087)',
+    description:
+      "Tubería PVC liviana para redes de ventilación sanitaria en edificios y vivienda multifamiliar.",
+    itemType: ItemType.PRODUCTO_TERMINADO,
+    categorySlug: "tuberia-ventilacion",
+    unitType: UnitType.UNIDAD,
+    diameter: '2"',
+    lengthMeters: "6.00",
+    initialStockOnCreate: "85.000",
+    minStock: "40.000",
+    unitCostCop: "18400.00",
+  },
+  {
+    sku: "TUB-COE-4-6M",
+    barcode: "TBX-TUB-COE-4-6M",
+    name: 'Tubo PVC Coextruido Alcantarillado 4" x 6m',
+    description:
+      "Tubería PVC coextruida de pared tricapa con núcleo celular y pared interior lisa de alta fluidez.",
+    itemType: ItemType.PRODUCTO_TERMINADO,
+    categorySlug: "tuberia-coextruida",
+    unitType: UnitType.UNIDAD,
+    diameter: '4"',
+    lengthMeters: "6.00",
+    initialStockOnCreate: "54.000",
+    minStock: "35.000",
+    unitCostCop: "42900.00",
+  },
+  {
+    sku: "TUB-SCH40-1-6M",
+    barcode: "TBX-TUB-SCH40-1-6M",
+    name: 'Tubo PVC Conduit SCH 40 1" x 6m',
+    description:
+      "Tubería PVC conduit cédula 40 pared gruesa de 1 pulgada para acometidas eléctricas subterráneas e industriales.",
+    itemType: ItemType.PRODUCTO_TERMINADO,
+    categorySlug: "tuberia-conduit-sch-40",
+    unitType: UnitType.UNIDAD,
+    diameter: '1"',
+    lengthMeters: "6.00",
+    initialStockOnCreate: "24.000",
+    minStock: "40.000",
+    unitCostCop: "29500.00",
+  },
+  {
+    sku: "TUB-ESP-4-45M",
+    barcode: "TBX-TUB-ESP-4-45M",
+    name: 'Tubo PVC Sanitario Especial 4" x 4.5m (Bajo Pedido)',
+    description:
+      "Tubería sanitaria fabricada a longitud especial de 4.5 metros exclusivamente contra orden de venta o reserva.",
+    itemType: ItemType.PRODUCTO_TERMINADO,
+    isCustomTube: true,
+    categorySlug: "tuberia-sanitaria-aguas-lluvias",
+    unitType: UnitType.UNIDAD,
+    diameter: '4"',
+    lengthMeters: "4.50",
+    initialStockOnCreate: "0.000",
+    minStock: "0.000",
+    unitCostCop: "39800.00",
+  },
+  {
     sku: "ACC-COD-4-90",
+    barcode: "TBX-ACC-COD-4-90",
     name: 'Codo PVC Sanitario 90° x 4" (NTC 1341)',
     description:
       "Accesorio codo sanitario 90 grados campana-campana de 4 pulgadas en PVC rígido.",
+    itemType: ItemType.PRODUCTO_TERMINADO,
     categorySlug: "accesorios-soldaduras-pvc",
     unitType: UnitType.PIEZA,
     diameter: '4"',
-    initialStockOnCreate: 145,
-    minStock: 80,
+    lengthMeters: null,
+    initialStockOnCreate: "145.000",
+    minStock: "80.000",
     unitCostCop: "9400.00",
   },
   {
     sku: "ACC-TEE-2-PRE",
+    barcode: "TBX-ACC-TEE-2-PRE",
     name: 'Tee PVC Presión Lisa 2" (NTC 1339)',
     description:
       "Accesorio tee lisa para tubería PVC de presión de 2 pulgadas, unión por soldadura solvente.",
+    itemType: ItemType.PRODUCTO_TERMINADO,
     categorySlug: "accesorios-soldaduras-pvc",
     unitType: UnitType.PIEZA,
     diameter: '2"',
-    initialStockOnCreate: 120,
-    minStock: 100,
+    lengthMeters: null,
+    initialStockOnCreate: "120.000",
+    minStock: "100.000",
     unitCostCop: "6800.00",
   },
   {
     sku: "SOL-PVC-1G",
+    barcode: "TBX-SOL-PVC-1G",
     name: "Soldadura Líquida PVC Alta Presión x 1 Galón",
     description:
       "Cemento solvente de viscosidad media-alta para tubería PVC presión y sanitaria hasta 6 pulgadas.",
+    itemType: ItemType.INSUMO_CONSUMIBLE,
     categorySlug: "accesorios-soldaduras-pvc",
     unitType: UnitType.GALON,
     diameter: null,
-    // Stock final 14 (BAJO STOCK vs minStock 20) construido desde M8 (+14)
-    initialStockOnCreate: 0,
-    minStock: 20,
+    lengthMeters: null,
+    initialStockOnCreate: "14.000",
+    minStock: "20.000",
     unitCostCop: "118500.00",
   },
   {
     sku: "LIM-PVC-1G",
+    barcode: "TBX-LIM-PVC-1G",
     name: "Limpiador Removedor PVC Industrial x 1 Galón",
     description:
       "Limpiador químico preparador de superficies para remoción de grasas e impurezas antes de soldar PVC.",
+    itemType: ItemType.INSUMO_CONSUMIBLE,
     categorySlug: "accesorios-soldaduras-pvc",
     unitType: UnitType.GALON,
     diameter: null,
-    initialStockOnCreate: 32,
-    minStock: 15,
+    lengthMeters: null,
+    initialStockOnCreate: "32.000",
+    minStock: "15.000",
     unitCostCop: "64000.00",
   },
 ];
 
-const MOVEMENTS: readonly SeedMovement[] = [
+const MACHINES: readonly SeedMachine[] = [
   {
-    id: "01950000-0000-7000-8000-000000000101",
-    productSku: "TUB-SAN-4-6M",
-    userEmail: "bodega@tubexcol.com",
-    locationName: "Patio Tubería Pesada",
-    thirdPartyKey: "linea-extrusion-1",
-    type: MovementType.ENTRADA,
-    quantity: 120,
-    referenceDoc: "OP-2026-001",
-    notes: "Ingreso de lote de producción Línea Extrusión 1 turno diurno.",
-    createdAt: new Date("2026-11-26T08:30:00-05:00"),
+    code: "EXT-01",
+    name: "Extrusora Línea 1 - Presión/Sanitaria",
+    currentItemSku: "TUB-SAN-3-6M",
   },
   {
-    id: "01950000-0000-7000-8000-000000000102",
-    productSku: "TUB-SAN-4-6M",
-    userEmail: "bodega@tubexcol.com",
-    locationName: "Patio Tubería Pesada",
-    thirdPartyKey: "constructora-sabana",
-    type: MovementType.SALIDA,
-    quantity: 45,
-    referenceDoc: "REM-2026-101",
-    notes: "Despacho a obra Parque Residencial Sabana Norte.",
-    createdAt: new Date("2026-11-27T14:15:00-05:00"),
-  },
-  {
-    id: "01950000-0000-7000-8000-000000000103",
-    productSku: "TUB-SAN-3-6M",
-    userEmail: "bodega@tubexcol.com",
-    locationName: "Patio Tubería Pesada",
-    thirdPartyKey: "linea-extrusion-1",
-    type: MovementType.ENTRADA,
-    quantity: 40,
-    referenceDoc: "OP-2026-002",
-    notes: "Ingreso de lote sanitario 3 pulgadas terminado y rotulado.",
-    createdAt: new Date("2026-11-28T09:00:00-05:00"),
-  },
-  {
-    id: "01950000-0000-7000-8000-000000000104",
-    productSku: "TUB-SAN-3-6M",
-    userEmail: "admin@tubexcol.com",
-    locationName: "Zona de Merma/Reproceso",
-    thirdPartyKey: "linea-extrusion-1",
-    type: MovementType.MERMA,
-    quantity: 12,
-    referenceDoc: "REP-2026-004",
-    notes:
-      "Baja por deformación en campana durante enfriamiento; enviado a molino de reproceso.",
-    createdAt: new Date("2026-11-29T16:40:00-05:00"),
-  },
-  {
-    id: "01950000-0000-7000-8000-000000000105",
-    productSku: "TUB-PRE-12-6M",
-    userEmail: "bodega@tubexcol.com",
-    locationName: "Bodega Principal",
-    thirdPartyKey: "linea-extrusion-1",
-    type: MovementType.ENTRADA,
-    quantity: 200,
-    referenceDoc: "OP-2026-003",
-    notes:
-      'Ingreso de tubería presión RDE 9 1/2" aprobada por control de calidad.',
-    createdAt: new Date("2026-11-30T10:20:00-05:00"),
-  },
-  {
-    id: "01950000-0000-7000-8000-000000000106",
-    productSku: "TUB-PRE-12-6M",
-    userEmail: "bodega@tubexcol.com",
-    locationName: "Bodega Principal",
-    thirdPartyKey: "ferreteria-el-constructor",
-    type: MovementType.SALIDA,
-    quantity: 60,
-    referenceDoc: "FAC-2026-205",
-    notes: "Despacho de pedido mayorista a Ferretería El Constructor.",
-    createdAt: new Date("2026-12-01T11:10:00-05:00"),
-  },
-  {
-    id: "01950000-0000-7000-8000-000000000107",
-    productSku: "TUB-PRE-12-6M",
-    userEmail: "bodega@tubexcol.com",
-    locationName: "Bodega Principal",
-    thirdPartyKey: "ferreteria-el-constructor",
-    type: MovementType.DEVOLUCION,
-    quantity: 10,
-    referenceDoc: "DEV-2026-012",
-    notes:
-      "Devolución parcial por sobrante de pedido; unidades inspeccionadas en óptimas condiciones.",
-    createdAt: new Date("2026-12-02T15:05:00-05:00"),
-  },
-  {
-    id: "01950000-0000-7000-8000-000000000108",
-    productSku: "SOL-PVC-1G",
-    userEmail: "admin@tubexcol.com",
-    locationName: "Bodega Principal",
-    thirdPartyKey: "petroquimica-colombiana",
-    type: MovementType.ENTRADA,
-    quantity: 14,
-    referenceDoc: "OC-2026-088",
-    notes:
-      "Ingreso parcial de compra de soldadura líquida PVC; pendiente saldo del proveedor.",
-    createdAt: new Date("2026-12-03T09:45:00-05:00"),
+    code: "EXT-02",
+    name: "Extrusora Línea 2 - Conduit/Coextruida",
+    currentItemSku: "TUB-COE-4-6M",
   },
 ];
 
-function computeNextStock(
-  previousStock: number,
-  type: MovementType,
-  quantity: number
-): number {
-  switch (type) {
-    case MovementType.ENTRADA:
-    case MovementType.DEVOLUCION:
-      return previousStock + quantity;
-    case MovementType.SALIDA:
-    case MovementType.MERMA:
-      return previousStock - quantity;
-    case MovementType.AJUSTE:
-      return previousStock + quantity;
-  }
-}
+const RECIPES: readonly SeedRecipe[] = [
+  {
+    code: "REC-SAN3-V1",
+    name: 'Fórmula 100% Resina Virgen — Tubo Sanitario 3" x 6m',
+    outputItemSku: "TUB-SAN-3-6M",
+    outputQuantity: "1.000",
+    notes:
+      "Compuesto base de 4.000 kg por tubo con 100% resina PVC virgen K-67. Mayor costo unitario y acabado premium.",
+    ingredients: [
+      { materialSku: "MP-RES-K67", quantityRequired: "3.100" },
+      { materialSku: "MP-CAR-CAL", quantityRequired: "0.700" },
+      { materialSku: "MP-EST-CAZN", quantityRequired: "0.140" },
+      { materialSku: "MP-CER-PAR", quantityRequired: "0.060" },
+    ],
+  },
+  {
+    code: "REC-SAN3-SC2",
+    name: 'Fórmula con 15% Scrap PVC Molido — Tubo Sanitario 3" x 6m',
+    outputItemSku: "TUB-SAN-3-6M",
+    outputQuantity: "1.000",
+    notes:
+      "Compuesto base de 4.000 kg incorporando 0.600 kg (15%) de Scrap PVC molido limpio para optimizar costo de manufactura.",
+    ingredients: [
+      { materialSku: "MP-RES-K67", quantityRequired: "2.500" },
+      { materialSku: "SCR-PVC-MOL", quantityRequired: "0.600" },
+      { materialSku: "MP-CAR-CAL", quantityRequired: "0.700" },
+      { materialSku: "MP-EST-CAZN", quantityRequired: "0.140" },
+      { materialSku: "MP-CER-PAR", quantityRequired: "0.060" },
+    ],
+  },
+];
+
+const ERP_MOVEMENTS: readonly SeedMovement[] = [
+  {
+    id: "01960000-0000-7000-8000-000000000201",
+    itemSku: "MP-RES-K67",
+    userEmail: "contabilidad@tubexcol.com",
+    locationName: "Almacén Materias Primas",
+    thirdPartyKey: "petroquimica-colombiana",
+    lotBarcode: "LOT-MP-2026-0001",
+    saleCode: null,
+    productionOrderCode: null,
+    type: MovementType.ENTRADA_MP,
+    quantity: "5000.000",
+    referenceDoc: "RMR-2026-0001",
+    notes:
+      "Aprobación contable e ingreso a almacén de 5 big-bags de Resina PVC K-67.",
+    createdAt: new Date("2026-12-05T08:15:00-05:00"),
+  },
+  {
+    id: "01960000-0000-7000-8000-000000000202",
+    itemSku: "MP-RES-K67",
+    userEmail: "produccion@tubexcol.com",
+    locationName: "Planta Extrusión",
+    thirdPartyKey: "linea-extrusion-1",
+    lotBarcode: "LOT-MP-2026-0001",
+    saleCode: null,
+    productionOrderCode: "OP-2026-0010",
+    type: MovementType.CONSUMO_PRODUCCION,
+    quantity: "310.000",
+    referenceDoc: "OP-2026-0010",
+    notes:
+      "Consumo de resina virgen K-67 para lote de 100 tubos (receta REC-SAN3-V1).",
+    createdAt: new Date("2026-12-06T09:00:00-05:00"),
+  },
+  {
+    id: "01960000-0000-7000-8000-000000000203",
+    itemSku: "MP-CAR-CAL",
+    userEmail: "produccion@tubexcol.com",
+    locationName: "Planta Extrusión",
+    thirdPartyKey: "linea-extrusion-1",
+    lotBarcode: null,
+    saleCode: null,
+    productionOrderCode: "OP-2026-0010",
+    type: MovementType.CONSUMO_PRODUCCION,
+    quantity: "70.000",
+    referenceDoc: "OP-2026-0010",
+    notes:
+      "Consumo de carbonato de calcio micronizado para orden OP-2026-0010.",
+    createdAt: new Date("2026-12-06T09:01:00-05:00"),
+  },
+  {
+    id: "01960000-0000-7000-8000-000000000204",
+    itemSku: "MP-EST-CAZN",
+    userEmail: "produccion@tubexcol.com",
+    locationName: "Planta Extrusión",
+    thirdPartyKey: "linea-extrusion-1",
+    lotBarcode: null,
+    saleCode: null,
+    productionOrderCode: "OP-2026-0010",
+    type: MovementType.CONSUMO_PRODUCCION,
+    quantity: "14.000",
+    referenceDoc: "OP-2026-0010",
+    notes: "Consumo de estabilizante térmico Ca-Zn para orden OP-2026-0010.",
+    createdAt: new Date("2026-12-06T09:02:00-05:00"),
+  },
+  {
+    id: "01960000-0000-7000-8000-000000000205",
+    itemSku: "MP-CER-PAR",
+    userEmail: "produccion@tubexcol.com",
+    locationName: "Planta Extrusión",
+    thirdPartyKey: "linea-extrusion-1",
+    lotBarcode: null,
+    saleCode: null,
+    productionOrderCode: "OP-2026-0010",
+    type: MovementType.CONSUMO_PRODUCCION,
+    quantity: "6.000",
+    referenceDoc: "OP-2026-0010",
+    notes: "Consumo de cera parafínica industrial para orden OP-2026-0010.",
+    createdAt: new Date("2026-12-06T09:03:00-05:00"),
+  },
+  {
+    id: "01960000-0000-7000-8000-000000000206",
+    itemSku: "TUB-SAN-3-6M",
+    userEmail: "produccion@tubexcol.com",
+    locationName: "Bodega Producto Terminado",
+    thirdPartyKey: "linea-extrusion-1",
+    lotBarcode: "LOT-SAN3-2026-0010",
+    saleCode: null,
+    productionOrderCode: "OP-2026-0010",
+    type: MovementType.PRODUCCION_TERMINADA,
+    quantity: "100.000",
+    referenceDoc: "OP-2026-0010",
+    notes:
+      "Ingreso de 100 tubos sanitarios 3 pulgadas conformes en lote LOT-SAN3-2026-0010.",
+    createdAt: new Date("2026-12-06T15:30:00-05:00"),
+  },
+  {
+    id: "01960000-0000-7000-8000-000000000207",
+    itemSku: "SCR-PVC-MOL",
+    userEmail: "produccion@tubexcol.com",
+    locationName: "Zona Scrap / Reproceso",
+    thirdPartyKey: "linea-extrusion-1",
+    lotBarcode: "LOT-SCR-2026-0010",
+    saleCode: null,
+    productionOrderCode: "OP-2026-0010",
+    type: MovementType.SCRAP_GENERADO,
+    quantity: "18.500",
+    referenceDoc: "OP-2026-0010",
+    notes:
+      "Recortes de arranque y purga de cabezal molidos e ingresados como scrap reutilizable.",
+    createdAt: new Date("2026-12-06T15:45:00-05:00"),
+  },
+  {
+    id: "01960000-0000-7000-8000-000000000208",
+    itemSku: "TUB-SAN-3-6M",
+    userEmail: "ventas@tubexcol.com",
+    locationName: "Bodega Producto Terminado",
+    thirdPartyKey: "constructora-sabana",
+    lotBarcode: "LOT-SAN3-2026-0010",
+    saleCode: null,
+    productionOrderCode: null,
+    type: MovementType.RESERVA_BLOQUEADA,
+    quantity: "30.000",
+    referenceDoc: "RES-2026-0001",
+    notes:
+      "Bloqueo comercial de 30 tubos sanitarios 3 pulgadas para obra de Constructora Sabana S.A.S.",
+    createdAt: new Date("2026-12-07T10:15:00-05:00"),
+  },
+  {
+    id: "01960000-0000-7000-8000-000000000209",
+    itemSku: "TUB-SAN-3-6M",
+    userEmail: "logistica@tubexcol.com",
+    locationName: "Zona Despachos",
+    thirdPartyKey: "ferreteria-el-constructor",
+    lotBarcode: "LOT-SAN3-2026-0010",
+    saleCode: "VTA-2026-0001",
+    productionOrderCode: null,
+    type: MovementType.VENTA_SALIDA,
+    quantity: "20.000",
+    referenceDoc: "VTA-2026-0001",
+    notes:
+      "Despacho de 20 tubos sanitarios 3 pulgadas para Ferretería El Constructor (venta VTA-2026-0001).",
+    createdAt: new Date("2026-12-08T14:20:00-05:00"),
+  },
+];
 
 function requireMapValue(
   map: ReadonlyMap<string, string>,
@@ -443,10 +738,75 @@ function requireMapValue(
   return value;
 }
 
+interface StockUpdateResult {
+  readonly newCurrentStock: Prisma.Decimal;
+  readonly newReservedStock: Prisma.Decimal;
+}
+
+function computeStockTransition(
+  currentStock: Prisma.Decimal,
+  reservedStock: Prisma.Decimal,
+  type: MovementType,
+  quantity: Prisma.Decimal,
+  sku: string,
+  referenceDoc: string
+): StockUpdateResult {
+  const availableStock = currentStock.sub(reservedStock);
+
+  switch (type) {
+    case MovementType.ENTRADA_MP:
+    case MovementType.PRODUCCION_TERMINADA:
+    case MovementType.SCRAP_GENERADO:
+    case MovementType.DEVOLUCION_CLIENTE:
+    case MovementType.AJUSTE:
+      return {
+        newCurrentStock: currentStock.add(quantity),
+        newReservedStock: reservedStock,
+      };
+
+    case MovementType.CONSUMO_PRODUCCION:
+    case MovementType.VENTA_SALIDA: {
+      if (availableStock.comparedTo(quantity) < 0) {
+        throw new Error(
+          `Stock disponible insuficiente en ${referenceDoc} para ${sku}: disponible=${availableStock.toFixed(3)}, solicitado=${quantity.toFixed(3)}.`
+        );
+      }
+      return {
+        newCurrentStock: currentStock.sub(quantity),
+        newReservedStock: reservedStock,
+      };
+    }
+
+    case MovementType.RESERVA_BLOQUEADA: {
+      if (availableStock.comparedTo(quantity) < 0) {
+        throw new Error(
+          `Stock disponible insuficiente para reserva ${referenceDoc} en ${sku}: disponible=${availableStock.toFixed(3)}, solicitado=${quantity.toFixed(3)}.`
+        );
+      }
+      return {
+        newCurrentStock: currentStock,
+        newReservedStock: reservedStock.add(quantity),
+      };
+    }
+
+    case MovementType.LIBERACION_RESERVA: {
+      if (reservedStock.comparedTo(quantity) < 0) {
+        throw new Error(
+          `Stock reservado insuficiente para liberación ${referenceDoc} en ${sku}: reservado=${reservedStock.toFixed(3)}, solicitado=${quantity.toFixed(3)}.`
+        );
+      }
+      return {
+        newCurrentStock: currentStock,
+        newReservedStock: reservedStock.sub(quantity),
+      };
+    }
+  }
+}
+
 async function seed(): Promise<void> {
   const passwordHash = await hash(SEED_PASSWORD_PLAINTEXT, BCRYPT_SALT_ROUNDS);
 
-  // 1. Usuarios
+  // 1. Usuarios (6 roles operativos)
   const userIdsByEmail = new Map<string, string>();
   for (const user of USERS) {
     const record = await prisma.user.upsert({
@@ -469,7 +829,7 @@ async function seed(): Promise<void> {
     userIdsByEmail.set(record.email, record.id);
   }
 
-  // 2. Categorías
+  // 2. Categorías (6 líneas Tubexcol + Accesorios/Soldaduras + Materias Primas)
   const categoryIdsBySlug = new Map<string, string>();
   for (const category of CATEGORIES) {
     const record = await prisma.category.upsert({
@@ -488,7 +848,7 @@ async function seed(): Promise<void> {
     categoryIdsBySlug.set(record.slug, record.id);
   }
 
-  // 3. Ubicaciones
+  // 3. Ubicaciones / Bodegas de planta
   const locationIdsByName = new Map<string, string>();
   for (const location of LOCATIONS) {
     const record = await prisma.location.upsert({
@@ -505,7 +865,7 @@ async function seed(): Promise<void> {
     locationIdsByName.set(record.name, record.id);
   }
 
-  // 4. Terceros (clientes, proveedor y producción interna)
+  // 4. Terceros (clientes, proveedores y líneas internas)
   const thirdPartyIdsByKey = new Map<string, string>();
   for (const thirdParty of EXTERNAL_THIRD_PARTIES) {
     const record = await prisma.thirdParty.upsert({
@@ -530,8 +890,8 @@ async function seed(): Promise<void> {
     thirdPartyIdsByKey.set(thirdParty.key, record.id);
   }
 
-  const internalProduction = await prisma.thirdParty.upsert({
-    where: { id: INTERNAL_PRODUCTION_ID },
+  const internalLine1 = await prisma.thirdParty.upsert({
+    where: { id: INTERNAL_LINE_1_ID },
     update: {
       name: "Línea Extrusión 1",
       type: ThirdPartyType.PRODUCCION_INTERNA,
@@ -539,7 +899,7 @@ async function seed(): Promise<void> {
       contactPhone: null,
     },
     create: {
-      id: INTERNAL_PRODUCTION_ID,
+      id: INTERNAL_LINE_1_ID,
       name: "Línea Extrusión 1",
       type: ThirdPartyType.PRODUCCION_INTERNA,
       documentNit: null,
@@ -547,61 +907,557 @@ async function seed(): Promise<void> {
     },
     select: { id: true },
   });
-  thirdPartyIdsByKey.set("linea-extrusion-1", internalProduction.id);
+  thirdPartyIdsByKey.set("linea-extrusion-1", internalLine1.id);
 
-  // 5. Productos PVC
-  const productIdsBySku = new Map<string, string>();
-  for (const product of PRODUCTS) {
+  const internalLine2 = await prisma.thirdParty.upsert({
+    where: { id: INTERNAL_LINE_2_ID },
+    update: {
+      name: "Línea Extrusión 2",
+      type: ThirdPartyType.PRODUCCION_INTERNA,
+      documentNit: null,
+      contactPhone: null,
+    },
+    create: {
+      id: INTERNAL_LINE_2_ID,
+      name: "Línea Extrusión 2",
+      type: ThirdPartyType.PRODUCCION_INTERNA,
+      documentNit: null,
+      contactPhone: null,
+    },
+    select: { id: true },
+  });
+  thirdPartyIdsByKey.set("linea-extrusion-2", internalLine2.id);
+
+  // 5. Maestro unificado de Ítems (Materias Primas, Scrap y Productos Terminados)
+  const itemIdsBySku = new Map<string, string>();
+  for (const item of ITEMS) {
     const categoryId = requireMapValue(
       categoryIdsBySlug,
-      product.categorySlug,
+      item.categorySlug,
       "Categoría"
     );
-    const record = await prisma.product.upsert({
-      where: { sku: product.sku },
+
+    const record = await prisma.item.upsert({
+      where: { sku: item.sku },
       update: {
-        name: product.name,
-        description: product.description,
+        barcode: item.barcode,
+        name: item.name,
+        description: item.description,
+        itemType: item.itemType,
+        isCustomTube: item.isCustomTube ?? false,
         categoryId,
-        unitType: product.unitType,
-        diameter: product.diameter,
-        minStock: product.minStock,
-        unitCost: new Prisma.Decimal(product.unitCostCop),
+        unitType: item.unitType,
+        diameter: item.diameter,
+        lengthMeters: item.lengthMeters
+          ? new Prisma.Decimal(item.lengthMeters)
+          : null,
+        minStock: new Prisma.Decimal(item.minStock),
+        unitCost: new Prisma.Decimal(item.unitCostCop),
         active: true,
       },
       create: {
-        sku: product.sku,
-        name: product.name,
-        description: product.description,
+        sku: item.sku,
+        barcode: item.barcode,
+        name: item.name,
+        description: item.description,
+        itemType: item.itemType,
+        isCustomTube: item.isCustomTube ?? false,
         categoryId,
-        unitType: product.unitType,
-        diameter: product.diameter,
-        currentStock: product.initialStockOnCreate,
-        minStock: product.minStock,
-        unitCost: new Prisma.Decimal(product.unitCostCop),
+        unitType: item.unitType,
+        diameter: item.diameter,
+        lengthMeters: item.lengthMeters
+          ? new Prisma.Decimal(item.lengthMeters)
+          : null,
+        currentStock: new Prisma.Decimal(item.initialStockOnCreate),
+        reservedStock: new Prisma.Decimal("0.000"),
+        minStock: new Prisma.Decimal(item.minStock),
+        unitCost: new Prisma.Decimal(item.unitCostCop),
         active: true,
       },
       select: { id: true, sku: true },
     });
-    productIdsBySku.set(record.sku, record.id);
+    itemIdsBySku.set(record.sku, record.id);
   }
 
-  // 5b. Limpieza de categorías obsoletas (solo si quedaron sin productos asociados)
-  const removedCategories = await prisma.category.deleteMany({
-    where: {
-      slug: { in: [...OBSOLETE_CATEGORY_SLUGS] },
-      products: { none: {} },
+  // 6. Máquinas extrusoras (EXT-01 y EXT-02)
+  const machineIdsByCode = new Map<string, string>();
+  for (const machine of MACHINES) {
+    const currentItemId = machine.currentItemSku
+      ? requireMapValue(itemIdsBySku, machine.currentItemSku, "Ítem")
+      : null;
+
+    const record = await prisma.machine.upsert({
+      where: { code: machine.code },
+      update: {
+        name: machine.name,
+        currentItemId,
+        active: true,
+      },
+      create: {
+        code: machine.code,
+        name: machine.name,
+        currentItemId,
+        active: true,
+      },
+      select: { id: true, code: true },
+    });
+    machineIdsByCode.set(record.code, record.id);
+  }
+
+  // 7. Recetas alternativas para Tubo Sanitario 3" x 6m (100% Virgen vs 15% Scrap)
+  const recipeIdsByCode = new Map<string, string>();
+  for (const recipe of RECIPES) {
+    const outputItemId = requireMapValue(
+      itemIdsBySku,
+      recipe.outputItemSku,
+      "Ítem producto terminado"
+    );
+
+    const record = await prisma.recipe.upsert({
+      where: { code: recipe.code },
+      update: {
+        name: recipe.name,
+        outputItemId,
+        outputQuantity: new Prisma.Decimal(recipe.outputQuantity),
+        active: true,
+        notes: recipe.notes,
+      },
+      create: {
+        code: recipe.code,
+        name: recipe.name,
+        outputItemId,
+        outputQuantity: new Prisma.Decimal(recipe.outputQuantity),
+        active: true,
+        notes: recipe.notes,
+      },
+      select: { id: true, code: true },
+    });
+    recipeIdsByCode.set(record.code, record.id);
+
+    for (const ingredient of recipe.ingredients) {
+      const materialItemId = requireMapValue(
+        itemIdsBySku,
+        ingredient.materialSku,
+        "Material de receta"
+      );
+
+      await prisma.recipeIngredient.upsert({
+        where: {
+          recipeId_materialItemId: {
+            recipeId: record.id,
+            materialItemId,
+          },
+        },
+        update: {
+          quantityRequired: new Prisma.Decimal(ingredient.quantityRequired),
+        },
+        create: {
+          recipeId: record.id,
+          materialItemId,
+          quantityRequired: new Prisma.Decimal(ingredient.quantityRequired),
+        },
+      });
+    }
+  }
+
+  // 8. Recepciones de Materia Prima (1 aprobada y 1 pendiente de Contabilidad)
+  const bodegueroId = requireMapValue(
+    userIdsByEmail,
+    "bodega@tubexcol.com",
+    "Usuario Bodeguero"
+  );
+  const logisticaId = requireMapValue(
+    userIdsByEmail,
+    "logistica@tubexcol.com",
+    "Usuario Logística"
+  );
+  const contabilidadId = requireMapValue(
+    userIdsByEmail,
+    "contabilidad@tubexcol.com",
+    "Usuario Contabilidad"
+  );
+  const produccionId = requireMapValue(
+    userIdsByEmail,
+    "produccion@tubexcol.com",
+    "Usuario Producción"
+  );
+  const ventasId = requireMapValue(
+    userIdsByEmail,
+    "ventas@tubexcol.com",
+    "Usuario Ventas"
+  );
+
+  await prisma.rawMaterialReceipt.upsert({
+    where: { receiptCode: "RMR-2026-0001" },
+    update: {
+      itemId: requireMapValue(itemIdsBySku, "MP-RES-K67", "Ítem MP-RES-K67"),
+      supplierId: requireMapValue(
+        thirdPartyIdsByKey,
+        "petroquimica-colombiana",
+        "Proveedor Petroquímica"
+      ),
+      quantity: new Prisma.Decimal("5000.000"),
+      unitCost: new Prisma.Decimal("5200.00"),
+      status: ReceiptStatus.APROBADO_ALMACEN,
+      receivedById: bodegueroId,
+      validatedById: contabilidadId,
+      notes:
+        "5 big-bags de 1.000 kg de Resina PVC K-67 con certificado de análisis COA-88412.",
+    },
+    create: {
+      receiptCode: "RMR-2026-0001",
+      itemId: requireMapValue(itemIdsBySku, "MP-RES-K67", "Ítem MP-RES-K67"),
+      supplierId: requireMapValue(
+        thirdPartyIdsByKey,
+        "petroquimica-colombiana",
+        "Proveedor Petroquímica"
+      ),
+      quantity: new Prisma.Decimal("5000.000"),
+      unitCost: new Prisma.Decimal("5200.00"),
+      status: ReceiptStatus.APROBADO_ALMACEN,
+      receivedById: bodegueroId,
+      validatedById: contabilidadId,
+      notes:
+        "5 big-bags de 1.000 kg de Resina PVC K-67 con certificado de análisis COA-88412.",
     },
   });
 
-  // 6. Movimientos iniciales de Kardex (inmutables e idempotentes, en transacción atómica)
-  let createdMovementsCount = 0;
-  for (const movement of MOVEMENTS) {
-    const productId = requireMapValue(
-      productIdsBySku,
-      movement.productSku,
-      "Producto"
-    );
+  await prisma.rawMaterialReceipt.upsert({
+    where: { receiptCode: "RMR-2026-0002" },
+    update: {
+      itemId: requireMapValue(itemIdsBySku, "MP-EST-CAZN", "Ítem MP-EST-CAZN"),
+      supplierId: requireMapValue(
+        thirdPartyIdsByKey,
+        "quimicos-valle",
+        "Proveedor Químicos del Valle"
+      ),
+      quantity: new Prisma.Decimal("250.000"),
+      unitCost: new Prisma.Decimal("16400.00"),
+      status: ReceiptStatus.PENDIENTE_CONTABILIDAD,
+      receivedById: bodegueroId,
+      validatedById: logisticaId,
+      notes:
+        "10 sacos x 25 kg de Estabilizante Ca-Zn validados físicamente por Logística; pendiente revisión de factura FV-9104.",
+    },
+    create: {
+      receiptCode: "RMR-2026-0002",
+      itemId: requireMapValue(itemIdsBySku, "MP-EST-CAZN", "Ítem MP-EST-CAZN"),
+      supplierId: requireMapValue(
+        thirdPartyIdsByKey,
+        "quimicos-valle",
+        "Proveedor Químicos del Valle"
+      ),
+      quantity: new Prisma.Decimal("250.000"),
+      unitCost: new Prisma.Decimal("16400.00"),
+      status: ReceiptStatus.PENDIENTE_CONTABILIDAD,
+      receivedById: bodegueroId,
+      validatedById: logisticaId,
+      notes:
+        "10 sacos x 25 kg de Estabilizante Ca-Zn validados físicamente por Logística; pendiente revisión de factura FV-9104.",
+    },
+  });
+
+  // 9. Órdenes de Producción (1 finalizada con trazabilidad completa y 1 en curso en EXT-01)
+  const productionOrderIdsByCode = new Map<string, string>();
+  const tubSan3Id = requireMapValue(
+    itemIdsBySku,
+    "TUB-SAN-3-6M",
+    "Ítem TUB-SAN-3-6M"
+  );
+  const ext01Id = requireMapValue(machineIdsByCode, "EXT-01", "Máquina EXT-01");
+
+  const finishedOrder = await prisma.productionOrder.upsert({
+    where: { orderCode: "OP-2026-0010" },
+    update: {
+      itemId: tubSan3Id,
+      recipeId: requireMapValue(
+        recipeIdsByCode,
+        "REC-SAN3-V1",
+        "Receta REC-SAN3-V1"
+      ),
+      machineId: ext01Id,
+      targetQuantity: new Prisma.Decimal("100.000"),
+      producedQuantity: new Prisma.Decimal("100.000"),
+      scrapQuantityKg: new Prisma.Decimal("18.500"),
+      status: ProductionOrderStatus.FINALIZADA,
+      commitmentDate: new Date("2026-12-06T18:00:00-05:00"),
+      operatorId: produccionId,
+      notes:
+        "Corrida completada con fórmula 100% resina virgen; 100 tubos conformes aprobados por calidad.",
+    },
+    create: {
+      orderCode: "OP-2026-0010",
+      itemId: tubSan3Id,
+      recipeId: requireMapValue(
+        recipeIdsByCode,
+        "REC-SAN3-V1",
+        "Receta REC-SAN3-V1"
+      ),
+      machineId: ext01Id,
+      targetQuantity: new Prisma.Decimal("100.000"),
+      producedQuantity: new Prisma.Decimal("100.000"),
+      scrapQuantityKg: new Prisma.Decimal("18.500"),
+      status: ProductionOrderStatus.FINALIZADA,
+      commitmentDate: new Date("2026-12-06T18:00:00-05:00"),
+      operatorId: produccionId,
+      notes:
+        "Corrida completada con fórmula 100% resina virgen; 100 tubos conformes aprobados por calidad.",
+    },
+    select: { id: true, orderCode: true },
+  });
+  productionOrderIdsByCode.set(finishedOrder.orderCode, finishedOrder.id);
+
+  const inProgressOrder = await prisma.productionOrder.upsert({
+    where: { orderCode: "OP-2026-0011" },
+    update: {
+      itemId: tubSan3Id,
+      recipeId: requireMapValue(
+        recipeIdsByCode,
+        "REC-SAN3-SC2",
+        "Receta REC-SAN3-SC2"
+      ),
+      machineId: ext01Id,
+      targetQuantity: new Prisma.Decimal("120.000"),
+      producedQuantity: new Prisma.Decimal("45.000"),
+      scrapQuantityKg: new Prisma.Decimal("4.200"),
+      status: ProductionOrderStatus.EN_PROCESO,
+      commitmentDate: new Date("2026-12-12T17:00:00-05:00"),
+      operatorId: produccionId,
+      notes:
+        "Orden activa en EXT-01 usando fórmula con 15% Scrap PVC molido para reposición de inventario.",
+    },
+    create: {
+      orderCode: "OP-2026-0011",
+      itemId: tubSan3Id,
+      recipeId: requireMapValue(
+        recipeIdsByCode,
+        "REC-SAN3-SC2",
+        "Receta REC-SAN3-SC2"
+      ),
+      machineId: ext01Id,
+      targetQuantity: new Prisma.Decimal("120.000"),
+      producedQuantity: new Prisma.Decimal("45.000"),
+      scrapQuantityKg: new Prisma.Decimal("4.200"),
+      status: ProductionOrderStatus.EN_PROCESO,
+      commitmentDate: new Date("2026-12-12T17:00:00-05:00"),
+      operatorId: produccionId,
+      notes:
+        "Orden activa en EXT-01 usando fórmula con 15% Scrap PVC molido para reposición de inventario.",
+    },
+    select: { id: true, orderCode: true },
+  });
+  productionOrderIdsByCode.set(inProgressOrder.orderCode, inProgressOrder.id);
+
+  // 10. Lotes físicos con código de barras (separación estricta de estados)
+  const lotIdsByBarcode = new Map<string, string>();
+
+  const mpLot = await prisma.inventoryLot.upsert({
+    where: { lotBarcode: "LOT-MP-2026-0001" },
+    update: {
+      itemId: requireMapValue(itemIdsBySku, "MP-RES-K67", "Ítem MP-RES-K67"),
+      productionOrderId: null,
+      locationId: requireMapValue(
+        locationIdsByName,
+        "Almacén Materias Primas",
+        "Ubicación Almacén MP"
+      ),
+      quantity: new Prisma.Decimal("4690.000"),
+      status: LotStatus.EN_ALMACEN,
+    },
+    create: {
+      lotBarcode: "LOT-MP-2026-0001",
+      itemId: requireMapValue(itemIdsBySku, "MP-RES-K67", "Ítem MP-RES-K67"),
+      productionOrderId: null,
+      locationId: requireMapValue(
+        locationIdsByName,
+        "Almacén Materias Primas",
+        "Ubicación Almacén MP"
+      ),
+      quantity: new Prisma.Decimal("4690.000"),
+      status: LotStatus.EN_ALMACEN,
+    },
+    select: { id: true, lotBarcode: true },
+  });
+  lotIdsByBarcode.set(mpLot.lotBarcode, mpLot.id);
+
+  const finishedWarehouseLot = await prisma.inventoryLot.upsert({
+    where: { lotBarcode: "LOT-SAN3-2026-0010" },
+    update: {
+      itemId: tubSan3Id,
+      productionOrderId: finishedOrder.id,
+      locationId: requireMapValue(
+        locationIdsByName,
+        "Bodega Producto Terminado",
+        "Ubicación Bodega PT"
+      ),
+      quantity: new Prisma.Decimal("80.000"),
+      status: LotStatus.EN_ALMACEN,
+    },
+    create: {
+      lotBarcode: "LOT-SAN3-2026-0010",
+      itemId: tubSan3Id,
+      productionOrderId: finishedOrder.id,
+      locationId: requireMapValue(
+        locationIdsByName,
+        "Bodega Producto Terminado",
+        "Ubicación Bodega PT"
+      ),
+      quantity: new Prisma.Decimal("80.000"),
+      status: LotStatus.EN_ALMACEN,
+    },
+    select: { id: true, lotBarcode: true },
+  });
+  lotIdsByBarcode.set(finishedWarehouseLot.lotBarcode, finishedWarehouseLot.id);
+
+  const scrapLot = await prisma.inventoryLot.upsert({
+    where: { lotBarcode: "LOT-SCR-2026-0010" },
+    update: {
+      itemId: requireMapValue(itemIdsBySku, "SCR-PVC-MOL", "Ítem SCR-PVC-MOL"),
+      productionOrderId: finishedOrder.id,
+      locationId: requireMapValue(
+        locationIdsByName,
+        "Zona Scrap / Reproceso",
+        "Ubicación Zona Scrap"
+      ),
+      quantity: new Prisma.Decimal("18.500"),
+      status: LotStatus.DEFECTUOSO_REPROCESO,
+    },
+    create: {
+      lotBarcode: "LOT-SCR-2026-0010",
+      itemId: requireMapValue(itemIdsBySku, "SCR-PVC-MOL", "Ítem SCR-PVC-MOL"),
+      productionOrderId: finishedOrder.id,
+      locationId: requireMapValue(
+        locationIdsByName,
+        "Zona Scrap / Reproceso",
+        "Ubicación Zona Scrap"
+      ),
+      quantity: new Prisma.Decimal("18.500"),
+      status: LotStatus.DEFECTUOSO_REPROCESO,
+    },
+    select: { id: true, lotBarcode: true },
+  });
+  lotIdsByBarcode.set(scrapLot.lotBarcode, scrapLot.id);
+
+  const inProductionLot = await prisma.inventoryLot.upsert({
+    where: { lotBarcode: "LOT-SAN3-2026-0011" },
+    update: {
+      itemId: tubSan3Id,
+      productionOrderId: inProgressOrder.id,
+      locationId: requireMapValue(
+        locationIdsByName,
+        "Planta Extrusión",
+        "Ubicación Planta Extrusión"
+      ),
+      quantity: new Prisma.Decimal("45.000"),
+      status: LotStatus.EN_PRODUCCION,
+    },
+    create: {
+      lotBarcode: "LOT-SAN3-2026-0011",
+      itemId: tubSan3Id,
+      productionOrderId: inProgressOrder.id,
+      locationId: requireMapValue(
+        locationIdsByName,
+        "Planta Extrusión",
+        "Ubicación Planta Extrusión"
+      ),
+      quantity: new Prisma.Decimal("45.000"),
+      status: LotStatus.EN_PRODUCCION,
+    },
+    select: { id: true, lotBarcode: true },
+  });
+  lotIdsByBarcode.set(inProductionLot.lotBarcode, inProductionLot.id);
+
+  // 11. Reserva bloqueada activa para Constructora Sabana S.A.S. (30 unidades)
+  await prisma.stockReservation.upsert({
+    where: { reservationCode: "RES-2026-0001" },
+    update: {
+      itemId: tubSan3Id,
+      clientId: requireMapValue(
+        thirdPartyIdsByKey,
+        "constructora-sabana",
+        "Cliente Constructora Sabana"
+      ),
+      quantity: new Prisma.Decimal("30.000"),
+      status: ReservationStatus.ACTIVA_BLOQUEADA,
+      commitmentDate: new Date("2026-12-16T12:00:00-05:00"),
+      createdById: ventasId,
+      notes:
+        "Stock bloqueado para entrega parcial proyecto Torres de la Sabana Fase II.",
+    },
+    create: {
+      reservationCode: "RES-2026-0001",
+      itemId: tubSan3Id,
+      clientId: requireMapValue(
+        thirdPartyIdsByKey,
+        "constructora-sabana",
+        "Cliente Constructora Sabana"
+      ),
+      quantity: new Prisma.Decimal("30.000"),
+      status: ReservationStatus.ACTIVA_BLOQUEADA,
+      commitmentDate: new Date("2026-12-16T12:00:00-05:00"),
+      createdById: ventasId,
+      notes:
+        "Stock bloqueado para entrega parcial proyecto Torres de la Sabana Fase II.",
+    },
+  });
+
+  // 12. Orden de Venta VTA-2026-0001 lista para probar devoluciones ligadas por código
+  const saleOrderIdsByCode = new Map<string, string>();
+  const saleOrder = await prisma.saleOrder.upsert({
+    where: { saleCode: "VTA-2026-0001" },
+    update: {
+      clientId: requireMapValue(
+        thirdPartyIdsByKey,
+        "ferreteria-el-constructor",
+        "Cliente Ferretería El Constructor"
+      ),
+      status: SaleOrderStatus.ENTREGADO,
+      commitmentDate: new Date("2026-12-08T16:00:00-05:00"),
+      createdById: ventasId,
+      notes:
+        "Venta despachada con remisión REM-2026-301; habilitada para pruebas de devolución parcial o total.",
+    },
+    create: {
+      saleCode: "VTA-2026-0001",
+      clientId: requireMapValue(
+        thirdPartyIdsByKey,
+        "ferreteria-el-constructor",
+        "Cliente Ferretería El Constructor"
+      ),
+      status: SaleOrderStatus.ENTREGADO,
+      commitmentDate: new Date("2026-12-08T16:00:00-05:00"),
+      createdById: ventasId,
+      notes:
+        "Venta despachada con remisión REM-2026-301; habilitada para pruebas de devolución parcial o total.",
+    },
+    select: { id: true, saleCode: true },
+  });
+  saleOrderIdsByCode.set(saleOrder.saleCode, saleOrder.id);
+
+  await prisma.saleOrderItem.upsert({
+    where: {
+      saleOrderId_itemId: {
+        saleOrderId: saleOrder.id,
+        itemId: tubSan3Id,
+      },
+    },
+    update: {
+      quantitySold: new Prisma.Decimal("20.000"),
+      unitPrice: new Prisma.Decimal("46900.00"),
+    },
+    create: {
+      saleOrderId: saleOrder.id,
+      itemId: tubSan3Id,
+      quantitySold: new Prisma.Decimal("20.000"),
+      quantityReturned: new Prisma.Decimal("0.000"),
+      unitPrice: new Prisma.Decimal("46900.00"),
+    },
+  });
+
+  // 13. Movimientos de Kardex inmutables e idempotentes en transacción atómica
+  let insertedMovements = 0;
+  for (const movement of ERP_MOVEMENTS) {
+    const itemId = requireMapValue(itemIdsBySku, movement.itemSku, "Ítem");
     const userId = requireMapValue(
       userIdsByEmail,
       movement.userEmail,
@@ -612,72 +1468,94 @@ async function seed(): Promise<void> {
       movement.locationName,
       "Ubicación"
     );
-    const thirdPartyId = requireMapValue(
-      thirdPartyIdsByKey,
-      movement.thirdPartyKey,
-      "Tercero"
-    );
+    const thirdPartyId = movement.thirdPartyKey
+      ? requireMapValue(thirdPartyIdsByKey, movement.thirdPartyKey, "Tercero")
+      : null;
+    const lotId = movement.lotBarcode
+      ? requireMapValue(lotIdsByBarcode, movement.lotBarcode, "Lote")
+      : null;
+    const saleOrderId = movement.saleCode
+      ? requireMapValue(saleOrderIdsByCode, movement.saleCode, "Orden de Venta")
+      : null;
+    const productionOrderId = movement.productionOrderCode
+      ? requireMapValue(
+          productionOrderIdsByCode,
+          movement.productionOrderCode,
+          "Orden de Producción"
+        )
+      : null;
 
-    const inserted = await prisma.$transaction(async (tx) => {
-      const existingMovement = await tx.inventoryMovement.findUnique({
+    const quantityDecimal = new Prisma.Decimal(movement.quantity);
+
+    const created = await prisma.$transaction(async (tx) => {
+      const existing = await tx.inventoryMovement.findUnique({
         where: { id: movement.id },
         select: { id: true },
       });
 
-      if (existingMovement) {
+      if (existing) {
         return false;
       }
 
-      const currentProduct = await tx.product.findUniqueOrThrow({
-        where: { id: productId },
-        select: { currentStock: true, sku: true },
+      const currentItem = await tx.item.findUniqueOrThrow({
+        where: { id: itemId },
+        select: { sku: true, currentStock: true, reservedStock: true },
       });
 
-      const previousStock = currentProduct.currentStock;
-      const newStock = computeNextStock(
-        previousStock,
+      const previousStock = currentItem.currentStock;
+      const transition = computeStockTransition(
+        currentItem.currentStock,
+        currentItem.reservedStock,
         movement.type,
-        movement.quantity
+        quantityDecimal,
+        currentItem.sku,
+        movement.referenceDoc
       );
-
-      if (newStock < 0) {
-        throw new Error(
-          `El movimiento semilla ${movement.referenceDoc} dejaría stock negativo para ${currentProduct.sku} (${previousStock} -> ${newStock}).`
-        );
-      }
 
       await tx.inventoryMovement.create({
         data: {
           id: movement.id,
-          productId,
+          itemId,
           userId,
           locationId,
           thirdPartyId,
+          lotId,
+          saleOrderId,
+          productionOrderId,
           type: movement.type,
-          quantity: movement.quantity,
+          quantity: quantityDecimal,
           previousStock,
-          newStock,
+          newStock: transition.newCurrentStock,
           referenceDoc: movement.referenceDoc,
           notes: movement.notes,
           createdAt: movement.createdAt,
         },
       });
 
-      await tx.product.update({
-        where: { id: productId },
-        data: { currentStock: newStock },
+      await tx.item.update({
+        where: { id: itemId },
+        data: {
+          currentStock: transition.newCurrentStock,
+          reservedStock: transition.newReservedStock,
+        },
       });
 
       return true;
     });
 
-    if (inserted) {
-      createdMovementsCount += 1;
+    if (created) {
+      insertedMovements += 1;
     }
   }
 
+  // Verificación de consistencia de reserva activa vs reservedStock en Item
+  const tubSan3Summary = await prisma.item.findUniqueOrThrow({
+    where: { sku: "TUB-SAN-3-6M" },
+    select: { currentStock: true, reservedStock: true },
+  });
+
   console.info(
-    `Seed Tubexcol completado: ${USERS.length} usuarios, ${CATEGORIES.length} categorías, ${LOCATIONS.length} ubicaciones, ${EXTERNAL_THIRD_PARTIES.length + 1} terceros, ${PRODUCTS.length} productos, ${createdMovementsCount}/${MOVEMENTS.length} movimientos de Kardex insertados, ${removedCategories.count} categorías obsoletas eliminadas.`
+    `Seed ERP Tubexcol completado: ${USERS.length} usuarios, ${CATEGORIES.length} categorías, ${LOCATIONS.length} ubicaciones, ${EXTERNAL_THIRD_PARTIES.length + 2} terceros, ${ITEMS.length} ítems, ${MACHINES.length} máquinas, ${RECIPES.length} recetas, 2 recepciones MP, 2 órdenes de producción, 4 lotes, 1 reserva activa (TUB-SAN-3-6M stock=${tubSan3Summary.currentStock.toFixed(3)}, reservado=${tubSan3Summary.reservedStock.toFixed(3)}), 1 venta (VTA-2026-0001), ${insertedMovements}/${ERP_MOVEMENTS.length} movimientos de Kardex insertados.`
   );
 }
 

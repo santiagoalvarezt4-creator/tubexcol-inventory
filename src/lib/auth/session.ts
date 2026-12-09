@@ -2,6 +2,7 @@ import { cache } from "react";
 import { cookies } from "next/headers";
 import { Role } from "../../generated/prisma/enums";
 import { prisma } from "../prisma";
+import { canRoleViewCosts } from "./roles";
 import {
   SESSION_COOKIE_NAME,
   SESSION_MAX_AGE_SECONDS,
@@ -80,6 +81,17 @@ const resolveCurrentUser = cache(async (): Promise<SessionPayload | null> => {
 
 export async function getCurrentUser(): Promise<SessionPayload | null> {
   return resolveCurrentUser();
+}
+
+export function hasRole(
+  user: SessionPayload,
+  allowedRoles: readonly Role[]
+): boolean {
+  return allowedRoles.includes(user.role);
+}
+
+export function canUserViewCosts(user: SessionPayload): boolean {
+  return canRoleViewCosts(user.role);
 }
 
 export async function requireRole(

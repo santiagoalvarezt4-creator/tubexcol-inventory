@@ -18,19 +18,37 @@ interface DemoAccount {
 const DEMO_ACCOUNTS: readonly DemoAccount[] = [
   {
     roleLabel: "ADMIN",
-    area: "Gerencia · Costos COP",
+    area: "Gerencia · Total",
     email: "admin@tubexcol.com",
     password: "Tubexcol2026*",
   },
   {
+    roleLabel: "LOGISTICA",
+    area: "Báscula · Despachos",
+    email: "logistica@tubexcol.com",
+    password: "Tubexcol2026*",
+  },
+  {
+    roleLabel: "CONTABILIDAD",
+    area: "Compras · Costos COP",
+    email: "contabilidad@tubexcol.com",
+    password: "Tubexcol2026*",
+  },
+  {
+    roleLabel: "PRODUCCION",
+    area: "Extrusión · Recetas",
+    email: "produccion@tubexcol.com",
+    password: "Tubexcol2026*",
+  },
+  {
     roleLabel: "BODEGUERO",
-    area: "Almacén · Kardex",
+    area: "Almacén · Lotes",
     email: "bodega@tubexcol.com",
     password: "Tubexcol2026*",
   },
   {
     roleLabel: "VENTAS",
-    area: "Comercial · Solo stock",
+    area: "Comercial · Reservas",
     email: "ventas@tubexcol.com",
     password: "Tubexcol2026*",
   },
@@ -67,7 +85,7 @@ export function LoginForm({
       {sessionExpired && !state.error ? (
         <div
           role="status"
-          className="flex items-start gap-2.5 rounded-lg border border-slate-300 bg-slate-50 px-3.5 py-2.5 text-sm text-slate-700"
+          className="flex items-start gap-2.5 rounded-md border border-slate-300 bg-slate-50 px-3.5 py-2.5 text-sm text-slate-700"
         >
           <Info className="text-primary mt-0.5 size-4 shrink-0" />
           <span>
@@ -79,7 +97,7 @@ export function LoginForm({
       {state.error ? (
         <div
           role="alert"
-          className="border-destructive/40 bg-destructive/5 text-destructive flex items-start gap-2.5 rounded-lg border px-3.5 py-2.5 text-sm"
+          className="border-destructive/40 bg-destructive/5 text-destructive flex items-start gap-2.5 rounded-md border px-3.5 py-2.5 text-sm"
         >
           <AlertCircle className="mt-0.5 size-4 shrink-0" />
           <span>{state.error}</span>
@@ -146,7 +164,7 @@ export function LoginForm({
         <Button
           type="submit"
           disabled={isPending}
-          className="h-10 w-full cursor-pointer font-medium"
+          className="h-10 w-full cursor-pointer rounded-md font-medium"
         >
           {isPending ? (
             <>
@@ -166,7 +184,7 @@ export function LoginForm({
 
       <section
         aria-label="Accesos de demostración"
-        className="rounded-lg border border-slate-200 bg-slate-50 p-3.5"
+        className="rounded-md border border-slate-200 bg-slate-50 p-3.5"
       >
         <div className="mb-2.5 flex items-center justify-between gap-2">
           <h2 className="text-xs font-semibold tracking-wide text-slate-700 uppercase">
@@ -177,7 +195,7 @@ export function LoginForm({
           </span>
         </div>
 
-        <div className="grid grid-cols-3 gap-2">
+        <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
           {DEMO_ACCOUNTS.map((account) => {
             const isSelected = selectedDemoRole === account.roleLabel;
             return (
@@ -188,9 +206,9 @@ export function LoginForm({
                 size="sm"
                 disabled={isPending}
                 onClick={() => handleSelectDemoAccount(account)}
-                className="h-auto cursor-pointer flex-col items-start gap-0.5 px-2.5 py-2 text-left"
+                className="h-auto cursor-pointer flex-col items-start gap-0.5 rounded-md px-2.5 py-2 text-left"
               >
-                <span className="text-xs font-semibold">
+                <span className="text-[11px] font-semibold">
                   {account.roleLabel}
                 </span>
                 <span

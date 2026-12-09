@@ -1,3 +1,5 @@
+import { UnitType } from "../generated/prisma/enums";
+
 const INTEGER_FORMATTER = new Intl.NumberFormat("es-CO", {
   maximumFractionDigits: 0,
 });
@@ -31,6 +33,33 @@ export function formatCop(decimalString: string): string {
   return hasCents
     ? `${sign}$ ${formattedInteger},${fractionPadded}`
     : `${sign}$ ${formattedInteger}`;
+}
+
+/**
+ * Formatea una cantidad `Decimal(12,3)` serializada como `string` en formato colombiano
+ * sin convertirla a `number`.
+ */
+export function formatDecimalQuantity(
+  decimalString: string,
+  unitType?: UnitType
+): string {
+  const trimmed = decimalString.trim();
+  const isNegative = trimmed.startsWith("-");
+  const unsigned = isNegative ? trimmed.slice(1) : trimmed;
+  const [rawInteger = "0", rawFraction = ""] = unsigned.split(".");
+
+  const integerPart = BigInt(rawInteger || "0");
+  const formattedInteger = INTEGER_FORMATTER.format(integerPart);
+  const sign = isNegative ? "-" : "";
+
+  if (unitType === UnitType.UNIDAD || unitType === UnitType.PIEZA) {
+    return `${sign}${formattedInteger}`;
+  }
+
+  const trimmedFraction = rawFraction.slice(0, 3).replace(/0+$/, "");
+  return trimmedFraction.length > 0
+    ? `${sign}${formattedInteger},${trimmedFraction}`
+    : `${sign}${formattedInteger}`;
 }
 
 export function formatInteger(value: number): string {

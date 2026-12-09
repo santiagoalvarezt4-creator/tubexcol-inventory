@@ -1,5 +1,5 @@
 import { NextResponse, type NextRequest } from "next/server";
-import { Role } from "./generated/prisma/enums";
+import { canRoleAccessPath } from "./lib/auth/roles";
 import { SESSION_COOKIE_NAME, verifySessionToken } from "./lib/auth/token";
 
 export async function proxy(request: NextRequest): Promise<NextResponse> {
@@ -44,10 +44,7 @@ export async function proxy(request: NextRequest): Promise<NextResponse> {
     return response;
   }
 
-  if (
-    pathname.startsWith("/dashboard/usuarios") &&
-    session.role !== Role.ADMIN
-  ) {
+  if (!canRoleAccessPath(session.role, pathname)) {
     return NextResponse.redirect(new URL("/dashboard", request.url));
   }
 

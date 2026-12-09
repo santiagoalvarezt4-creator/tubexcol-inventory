@@ -5,8 +5,13 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import {
   ArrowLeftRight,
+  BookmarkCheck,
+  Factory,
+  FlaskConical,
   LayoutDashboard,
   Package,
+  ReceiptText,
+  Scale,
   Users,
   Warehouse,
   X,
@@ -19,7 +24,12 @@ import { getNavItemsForRole, type NavIconKey } from "./nav-items";
 
 const ICON_BY_KEY: Readonly<Record<NavIconKey, LucideIcon>> = {
   dashboard: LayoutDashboard,
+  rawMaterial: Scale,
+  recipes: FlaskConical,
+  production: Factory,
   inventory: Package,
+  reservations: BookmarkCheck,
+  sales: ReceiptText,
   kardex: ArrowLeftRight,
   catalog: Warehouse,
   users: Users,
@@ -75,7 +85,7 @@ export function Sidebar({
         className="flex-1 space-y-1 overflow-y-auto px-3 py-4"
       >
         <p className="text-sidebar-muted-foreground px-3 pb-2 text-[11px] font-semibold tracking-wider uppercase">
-          Menú
+          Flujo de Planta
         </p>
         {navItems.map((item) => {
           const Icon = ICON_BY_KEY[item.icon];
@@ -88,7 +98,7 @@ export function Sidebar({
               onClick={onCloseMobile}
               aria-current={active ? "page" : undefined}
               className={cn(
-                "focus-visible:outline-sidebar-ring flex items-center gap-3 rounded-md px-3 py-2.5 text-sm font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2",
+                "focus-visible:outline-sidebar-ring flex items-center gap-3 rounded-md px-3 py-2 text-sm font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2",
                 active
                   ? "bg-sidebar-primary text-sidebar-primary-foreground"
                   : "text-sidebar-foreground hover:bg-sidebar-accent hover:text-sidebar-accent-foreground"
@@ -106,7 +116,7 @@ export function Sidebar({
           Tubexcol S.A.S.
         </p>
         <p className="text-sidebar-muted-foreground text-[11px]">
-          Control de inventarios · Colombia
+          ERP Manufactura PVC · Colombia
         </p>
       </div>
     </div>

@@ -95,13 +95,7 @@ export const DASHBOARD_NAV_ITEMS: readonly DashboardNavItem[] = [
     label: "Catálogo y Terceros",
     href: "/dashboard/catalogo",
     icon: "catalog",
-    allowedRoles: [
-      Role.ADMIN,
-      Role.LOGISTICA,
-      Role.CONTABILIDAD,
-      Role.BODEGUERO,
-      Role.VENTAS,
-    ],
+    allowedRoles: ALL_ROLES,
   },
   {
     label: "Usuarios",

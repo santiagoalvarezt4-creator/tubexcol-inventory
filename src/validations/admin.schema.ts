@@ -1,0 +1,135 @@
+import { z } from "zod";
+import { Role, ThirdPartyType } from "../generated/prisma/enums";
+
+function emptyToUndefined(value: unknown): unknown {
+  if (typeof value === "string") {
+    const trimmed = value.trim();
+    return trimmed.length === 0 ? undefined : trimmed;
+  }
+  return value;
+}
+
+export const createThirdPartySchema = z.object({
+  name: z
+    .string({ error: "Ingresa el nombre o razón social." })
+    .trim()
+    .min(2, { error: "El nombre debe tener al menos 2 caracteres." })
+    .max(200, { error: "El nombre no puede superar 200 caracteres." }),
+  documentNit: z.preprocess(
+    emptyToUndefined,
+    z
+      .string()
+      .max(20, { error: "El NIT o documento no puede superar 20 caracteres." })
+      .optional()
+  ),
+  type: z.enum(ThirdPartyType, {
+    error: "Selecciona el tipo de tercero.",
+  }),
+  contactPhone: z.preprocess(
+    emptyToUndefined,
+    z
+      .string()
+      .max(30, { error: "El teléfono no puede superar 30 caracteres." })
+      .optional()
+  ),
+});
+
+export type CreateThirdPartyInput = z.infer<typeof createThirdPartySchema>;
+
+export const createCategorySchema = z.object({
+  name: z
+    .string({ error: "Ingresa el nombre de la categoría o línea." })
+    .trim()
+    .min(2, { error: "El nombre debe tener al menos 2 caracteres." })
+    .max(120, { error: "El nombre no puede superar 120 caracteres." }),
+  description: z.preprocess(
+    emptyToUndefined,
+    z
+      .string()
+      .max(400, { error: "La descripción no puede superar 400 caracteres." })
+      .optional()
+  ),
+});
+
+export type CreateCategoryInput = z.infer<typeof createCategorySchema>;
+
+export const createLocationSchema = z.object({
+  name: z
+    .string({ error: "Ingresa el nombre de la bodega o ubicación." })
+    .trim()
+    .min(2, { error: "El nombre debe tener al menos 2 caracteres." })
+    .max(120, { error: "El nombre no puede superar 120 caracteres." }),
+  description: z.preprocess(
+    emptyToUndefined,
+    z
+      .string()
+      .max(400, { error: "La descripción no puede superar 400 caracteres." })
+      .optional()
+  ),
+});
+
+export type CreateLocationInput = z.infer<typeof createLocationSchema>;
+
+export const createMachineSchema = z.object({
+  code: z.preprocess(
+    (value) => (typeof value === "string" ? value.trim().toUpperCase() : value),
+    z
+      .string({ error: "Ingresa el código de la máquina (ej. EXT-03)." })
+      .min(2, { error: "El código debe tener al menos 2 caracteres." })
+      .max(30, { error: "El código no puede superar 30 caracteres." })
+      .regex(/^[A-Z0-9-]+$/, {
+        error: "Usa solo letras mayúsculas, números y guiones (ej. EXT-03).",
+      })
+  ),
+  name: z
+    .string({ error: "Ingresa el nombre descriptivo de la máquina." })
+    .trim()
+    .min(3, { error: "El nombre debe tener al menos 3 caracteres." })
+    .max(120, { error: "El nombre no puede superar 120 caracteres." }),
+});
+
+export type CreateMachineInput = z.infer<typeof createMachineSchema>;
+
+export const toggleMachineStatusSchema = z.object({
+  machineId: z.uuid({ error: "Máquina inválida." }),
+  active: z.boolean(),
+});
+
+export type ToggleMachineStatusInput = z.infer<
+  typeof toggleMachineStatusSchema
+>;
+
+export const createUserSchema = z.object({
+  name: z
+    .string({ error: "Ingresa el nombre completo del empleado." })
+    .trim()
+    .min(3, { error: "El nombre debe tener al menos 3 caracteres." })
+    .max(120, { error: "El nombre no puede superar 120 caracteres." }),
+  email: z.preprocess(
+    (value) => (typeof value === "string" ? value.trim().toLowerCase() : value),
+    z
+      .email({ error: "Ingresa un correo corporativo válido." })
+      .max(254, { error: "El correo no puede superar 254 caracteres." })
+  ),
+  password: z
+    .string({ error: "Ingresa una contraseña temporal o inicial." })
+    .min(8, { error: "La contraseña debe tener mínimo 8 caracteres." })
+    .max(100, { error: "La contraseña no puede superar 100 caracteres." }),
+  role: z.enum(Role, {
+    error: "Selecciona el rol operativo del empleado.",
+  }),
+});
+
+export type CreateUserInput = z.infer<typeof createUserSchema>;
+
+export const updateUserRoleOrStatusSchema = z.object({
+  userId: z.uuid({ error: "Usuario inválido." }),
+  role: z.enum(Role, {
+    error: "Selecciona un rol operativo válido.",
+  }),
+  active: z.boolean(),
+});
+
+export type UpdateUserRoleOrStatusInput = z.infer<
+  typeof updateUserRoleOrStatusSchema
+>;

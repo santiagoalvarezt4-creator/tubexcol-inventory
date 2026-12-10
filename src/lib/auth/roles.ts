@@ -158,13 +158,7 @@ export const MODULE_ROUTE_RULES: readonly RoutePermissionRule[] = [
   },
   {
     prefix: "/dashboard/catalogo",
-    allowedRoles: [
-      Role.ADMIN,
-      Role.LOGISTICA,
-      Role.CONTABILIDAD,
-      Role.BODEGUERO,
-      Role.VENTAS,
-    ],
+    allowedRoles: ALL_ROLES,
   },
 ];
 

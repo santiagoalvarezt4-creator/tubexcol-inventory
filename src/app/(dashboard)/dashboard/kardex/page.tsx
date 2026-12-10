@@ -2,8 +2,9 @@ import { Suspense, type ReactElement } from "react";
 import { redirect } from "next/navigation";
 import { KardexTable } from "@/components/kardex/kardex-table";
 import { Role } from "@/generated/prisma/enums";
+import { canRoleAccessPath } from "@/lib/auth/roles";
 import { getCurrentUser } from "@/lib/auth/session";
-import { getKardexPageData } from "@/lib/queries/inventory.queries";
+import { getKardexPageData } from "@/lib/queries/kardex.queries";
 
 async function KardexPageContent(): Promise<ReactElement> {
   const user = await getCurrentUser();
@@ -12,13 +13,18 @@ async function KardexPageContent(): Promise<ReactElement> {
     redirect("/login?expired=1");
   }
 
+  if (!canRoleAccessPath(user.role, "/dashboard/kardex")) {
+    redirect("/dashboard");
+  }
+
   const data = await getKardexPageData();
-  const canRegisterMovement =
-    user.role === Role.ADMIN || user.role === Role.BODEGUERO;
+
+  // Regla estricta (AGENTS.md §3): únicamente ADMIN registra ajustes manuales de inventario
+  const canRegisterAdjustment = user.role === Role.ADMIN;
 
   return (
     <div className="mx-auto max-w-7xl">
-      <KardexTable data={data} canRegisterMovement={canRegisterMovement} />
+      <KardexTable data={data} canRegisterAdjustment={canRegisterAdjustment} />
     </div>
   );
 }
@@ -27,8 +33,8 @@ export default function KardexPage(): ReactElement {
   return (
     <Suspense
       fallback={
-        <div className="mx-auto max-w-7xl rounded-lg border border-slate-200 bg-white p-6 text-sm text-slate-500">
-          Cargando historial de Kardex...
+        <div className="mx-auto max-w-7xl rounded-md border border-slate-200 bg-white p-6 text-sm text-slate-500">
+          Cargando historial auditable de Kardex...
         </div>
       }
     >

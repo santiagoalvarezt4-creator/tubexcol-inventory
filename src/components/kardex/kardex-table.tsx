@@ -1,9 +1,19 @@
 "use client";
 
 import { useMemo, useState, type ReactElement } from "react";
-import { ArrowRight, FileSpreadsheet, ShieldCheck } from "lucide-react";
+import { Download, FilterX, History, Search } from "lucide-react";
+import { toast } from "sonner";
+import { ManualAdjustmentDialog } from "@/components/kardex/manual-adjustment-dialog";
 import { MovementTypeBadge } from "@/components/kardex/movement-type-badge";
-import { RegisterMovementDialog } from "@/components/kardex/register-movement-dialog";
+import { Button } from "@/components/ui/button";
+import {
+  Card,
+  CardContent,
+  CardDescription,
+  CardHeader,
+  CardTitle,
+} from "@/components/ui/card";
+import { Input } from "@/components/ui/input";
 import {
   Select,
   SelectContent,
@@ -20,290 +30,479 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { MovementType } from "@/generated/prisma/enums";
-import { formatColombiaDateTime, formatInteger } from "@/lib/format";
+import { compareDecimalStrings } from "@/lib/decimal-string";
+import {
+  formatColombiaDateTime,
+  formatDecimalQuantity,
+  formatInteger,
+} from "@/lib/format";
 import {
   MOVEMENT_TYPE_LABELS,
   THIRD_PARTY_TYPE_LABELS,
+  UNIT_TYPE_SHORT,
 } from "@/lib/inventory/constants";
-import type { KardexPageData } from "@/lib/queries/inventory.queries";
-
-const ALL_FILTER = "__ALL__";
-
-const MOVEMENT_TYPE_OPTIONS: readonly MovementType[] = [
-  MovementType.ENTRADA,
-  MovementType.SALIDA,
-  MovementType.DEVOLUCION,
-  MovementType.MERMA,
-  MovementType.AJUSTE,
-];
+import type {
+  KardexMovementRow,
+  KardexPageData,
+} from "@/lib/queries/kardex.queries";
 
 export interface KardexTableProps {
   readonly data: KardexPageData;
-  readonly canRegisterMovement: boolean;
+  readonly canRegisterAdjustment: boolean;
+}
+
+const ALL_MOVEMENT_TYPES: readonly MovementType[] = [
+  MovementType.ENTRADA_MP,
+  MovementType.CONSUMO_PRODUCCION,
+  MovementType.PRODUCCION_TERMINADA,
+  MovementType.SCRAP_GENERADO,
+  MovementType.RESERVA_BLOQUEADA,
+  MovementType.LIBERACION_RESERVA,
+  MovementType.VENTA_SALIDA,
+  MovementType.DEVOLUCION_CLIENTE,
+  MovementType.AJUSTE,
+];
+
+function escapeCsvCell(rawValue: string): string {
+  const clean = rawValue.replace(/\r?\n/g, " ");
+  if (clean.includes(";") || clean.includes('"')) {
+    return `"${clean.replace(/"/g, '""')}"`;
+  }
+  return clean;
+}
+
+function getDeltaInfo(movement: KardexMovementRow): {
+  readonly prefix: string;
+  readonly className: string;
+} {
+  const cmp = compareDecimalStrings(
+    movement.newStock,
+    movement.previousStock,
+    3
+  );
+  if (
+    movement.type === MovementType.RESERVA_BLOQUEADA ||
+    movement.type === MovementType.LIBERACION_RESERVA ||
+    cmp === 0
+  ) {
+    return { prefix: "", className: "text-slate-700" };
+  }
+  if (cmp > 0) {
+    return { prefix: "+", className: "text-emerald-700" };
+  }
+  return { prefix: "-", className: "text-red-700" };
+}
+
+function buildCsvContent(rows: readonly KardexMovementRow[]): string {
+  const headers = [
+    "Fecha y Hora (Colombia)",
+    "Tipo Movimiento",
+    "Documento Ref.",
+    "Orden Producción",
+    "Orden Venta",
+    "Código Lote",
+    "SKU",
+    "Ítem",
+    "Unidad",
+    "Bodega",
+    "Tercero",
+    "Cantidad",
+    "Saldo Anterior",
+    "Saldo Nuevo",
+    "Responsable",
+    "Observaciones",
+  ];
+
+  const lines = [headers.map(escapeCsvCell).join(";")];
+
+  for (const row of rows) {
+    const delta = getDeltaInfo(row);
+    const signedQuantity = `${delta.prefix}${row.quantity.replace(".", ",")}`;
+    const cells = [
+      formatColombiaDateTime(row.createdAtIso),
+      MOVEMENT_TYPE_LABELS[row.type],
+      row.referenceDoc ?? "",
+      row.productionOrder?.orderCode ?? "",
+      row.saleOrder?.saleCode ?? "",
+      row.lot?.lotBarcode ?? "",
+      row.item.sku,
+      row.item.name,
+      UNIT_TYPE_SHORT[row.item.unitType],
+      row.location.name,
+      row.thirdParty?.name ?? "",
+      signedQuantity,
+      row.previousStock.replace(".", ","),
+      row.newStock.replace(".", ","),
+      row.user.name,
+      row.notes ?? "",
+    ];
+    lines.push(cells.map(escapeCsvCell).join(";"));
+  }
+
+  // BOM UTF-8 para compatibilidad con tildes y eñes en Excel Colombia
+  return `\uFEFF${lines.join("\r\n")}`;
 }
 
 export function KardexTable({
   data,
-  canRegisterMovement,
+  canRegisterAdjustment,
 }: KardexTableProps): ReactElement {
-  const [selectedType, setSelectedType] = useState<string>(ALL_FILTER);
-  const [selectedProductId, setSelectedProductId] =
-    useState<string>(ALL_FILTER);
+  const [searchQuery, setSearchQuery] = useState("");
+  const [selectedType, setSelectedType] = useState<string>("ALL");
+  const [selectedItemId, setSelectedItemId] = useState<string>("ALL");
 
   const filteredMovements = useMemo(() => {
+    const query = searchQuery.trim().toLowerCase();
+
     return data.movements.filter((movement) => {
-      if (selectedType !== ALL_FILTER && movement.type !== selectedType) {
+      if (selectedType !== "ALL" && movement.type !== selectedType) {
         return false;
       }
-
-      if (
-        selectedProductId !== ALL_FILTER &&
-        movement.product.id !== selectedProductId
-      ) {
+      if (selectedItemId !== "ALL" && movement.item.id !== selectedItemId) {
         return false;
       }
+      if (!query) {
+        return true;
+      }
 
-      return true;
+      return (
+        movement.item.sku.toLowerCase().includes(query) ||
+        movement.item.name.toLowerCase().includes(query) ||
+        (movement.referenceDoc?.toLowerCase().includes(query) ?? false) ||
+        (movement.lot?.lotBarcode.toLowerCase().includes(query) ?? false) ||
+        (movement.productionOrder?.orderCode.toLowerCase().includes(query) ??
+          false) ||
+        (movement.saleOrder?.saleCode.toLowerCase().includes(query) ?? false) ||
+        (movement.thirdParty?.name.toLowerCase().includes(query) ?? false) ||
+        movement.location.name.toLowerCase().includes(query) ||
+        movement.user.name.toLowerCase().includes(query) ||
+        (movement.notes?.toLowerCase().includes(query) ?? false)
+      );
     });
-  }, [data.movements, selectedType, selectedProductId]);
+  }, [data.movements, searchQuery, selectedType, selectedItemId]);
+
+  const hasActiveFilters =
+    searchQuery.trim().length > 0 ||
+    selectedType !== "ALL" ||
+    selectedItemId !== "ALL";
+
+  function clearFilters(): void {
+    setSearchQuery("");
+    setSelectedType("ALL");
+    setSelectedItemId("ALL");
+  }
+
+  function handleExportCsv(): void {
+    if (filteredMovements.length === 0) {
+      toast.error("No hay movimientos filtrados para exportar.");
+      return;
+    }
+
+    const csv = buildCsvContent(filteredMovements);
+    const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
+    const url = URL.createObjectURL(blob);
+    const today = new Intl.DateTimeFormat("en-CA", {
+      timeZone: "America/Bogota",
+      year: "numeric",
+      month: "2-digit",
+      day: "2-digit",
+    }).format(new Date());
+
+    const anchor = document.createElement("a");
+    anchor.href = url;
+    anchor.download = `kardex-tubexcol-${today}.csv`;
+    document.body.appendChild(anchor);
+    anchor.click();
+    document.body.removeChild(anchor);
+    URL.revokeObjectURL(url);
+
+    toast.success(
+      `Kardex exportado (${formatInteger(filteredMovements.length)} registros en CSV para Excel).`
+    );
+  }
 
   return (
-    <div className="space-y-5">
-      <div className="flex flex-col justify-between gap-3 border-b border-slate-200 pb-4 sm:flex-row sm:items-center">
+    <div className="space-y-6">
+      <header className="flex flex-col justify-between gap-4 border-b border-slate-200 pb-5 sm:flex-row sm:items-center">
         <div>
-          <h1 className="text-xl font-semibold tracking-tight text-slate-900">
-            Movimientos Kardex
+          <h1 className="text-2xl font-semibold tracking-tight text-slate-900">
+            Movimientos Kardex (Auditable)
           </h1>
           <p className="mt-1 text-sm text-slate-600">
-            Registro histórico inmutable de entradas, salidas, devoluciones,
-            mermas y ajustes de inventario.
+            Registro histórico inmutable de entradas de materia prima, consumos
+            de extrusión, lotes terminados, scrap, reservas, ventas,
+            devoluciones y ajustes.
           </p>
         </div>
 
-        <div className="flex items-center gap-2">
-          {canRegisterMovement ? (
-            <RegisterMovementDialog
-              products={data.products}
+        <div className="flex flex-wrap items-center gap-2.5">
+          <Button
+            type="button"
+            variant="outline"
+            onClick={handleExportCsv}
+            className="gap-2 border-slate-300 bg-white text-slate-800 hover:bg-slate-100"
+          >
+            <Download className="h-4 w-4" />
+            Exportar Kardex (CSV)
+          </Button>
+
+          {canRegisterAdjustment ? (
+            <ManualAdjustmentDialog
+              items={data.items}
               locations={data.locations}
-              thirdParties={data.thirdParties}
-              triggerLabel="Nuevo Movimiento"
-              triggerVariant="default"
             />
           ) : null}
         </div>
-      </div>
+      </header>
 
-      <div className="rounded-lg border border-slate-200 bg-white">
-        <div className="flex flex-col gap-3 border-b border-slate-200 p-4 md:flex-row md:items-center md:justify-between">
-          <div className="flex items-center gap-2 text-xs text-slate-600">
-            <ShieldCheck className="text-primary size-4" />
-            <span>
-              Kardex inmutable auditable · Orden cronológico descendente
-            </span>
+      <Card className="rounded-md border border-slate-200 bg-white py-0 shadow-none ring-0">
+        <CardHeader className="border-b border-slate-200 px-5 py-4">
+          <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
+            <div>
+              <CardTitle className="text-base font-semibold text-slate-900">
+                Filtros de Auditoría
+              </CardTitle>
+              <CardDescription className="mt-0.5 text-xs text-slate-500">
+                Mostrando{" "}
+                <span className="font-semibold text-slate-800 tabular-nums">
+                  {formatInteger(filteredMovements.length)}
+                </span>{" "}
+                de{" "}
+                <span className="font-semibold text-slate-800 tabular-nums">
+                  {formatInteger(data.movements.length)}
+                </span>{" "}
+                movimientos recientes (total histórico:{" "}
+                <span className="tabular-nums">
+                  {formatInteger(data.totalRecords)}
+                </span>
+                ).
+              </CardDescription>
+            </div>
+
+            {hasActiveFilters ? (
+              <Button
+                type="button"
+                variant="ghost"
+                size="sm"
+                onClick={clearFilters}
+                className="gap-1.5 self-start text-xs text-slate-600 hover:text-slate-900 lg:self-auto"
+              >
+                <FilterX className="h-3.5 w-3.5" />
+                Limpiar filtros
+              </Button>
+            ) : null}
           </div>
 
-          <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
-            <Select value={selectedType} onValueChange={setSelectedType}>
-              <SelectTrigger
-                aria-label="Filtrar por tipo de movimiento"
-                className="h-9 w-full bg-white sm:w-48"
-              >
-                <SelectValue placeholder="Todos los tipos" />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value={ALL_FILTER}>Todos los tipos</SelectItem>
-                {MOVEMENT_TYPE_OPTIONS.map((option) => (
-                  <SelectItem key={option} value={option}>
-                    {MOVEMENT_TYPE_LABELS[option]}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
+          <div className="mt-3 grid grid-cols-1 gap-3 md:grid-cols-12">
+            <div className="relative md:col-span-5">
+              <Search className="pointer-events-none absolute top-1/2 left-2.5 h-4 w-4 -translate-y-1/2 text-slate-400" />
+              <Input
+                type="search"
+                placeholder="Buscar OP-..., VTA-..., RMR-..., LOT-... o SKU..."
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                className="pl-8"
+                aria-label="Buscar en Kardex por documento, lote o SKU"
+              />
+            </div>
 
-            <Select
-              value={selectedProductId}
-              onValueChange={setSelectedProductId}
-            >
-              <SelectTrigger
-                aria-label="Filtrar por producto"
-                className="h-9 w-full bg-white sm:w-72"
-              >
-                <SelectValue placeholder="Todos los productos" />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value={ALL_FILTER}>Todos los productos</SelectItem>
-                {data.products.map((product) => (
-                  <SelectItem key={product.id} value={product.id}>
-                    <span className="font-mono text-xs">{product.sku}</span>
-                    <span> — {product.name}</span>
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
+            <div className="md:col-span-3">
+              <Select value={selectedType} onValueChange={setSelectedType}>
+                <SelectTrigger aria-label="Filtrar por tipo de movimiento">
+                  <SelectValue placeholder="Tipo de movimiento" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="ALL">Todos los tipos</SelectItem>
+                  {ALL_MOVEMENT_TYPES.map((type) => (
+                    <SelectItem key={type} value={type}>
+                      {MOVEMENT_TYPE_LABELS[type]}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+
+            <div className="md:col-span-4">
+              <Select value={selectedItemId} onValueChange={setSelectedItemId}>
+                <SelectTrigger aria-label="Filtrar por ítem">
+                  <SelectValue placeholder="Filtrar por ítem" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="ALL">Todos los ítems</SelectItem>
+                  {data.items.map((item) => (
+                    <SelectItem key={item.id} value={item.id}>
+                      {item.sku} · {item.name}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
           </div>
-        </div>
+        </CardHeader>
 
-        <Table>
-          <TableHeader>
-            <TableRow className="bg-slate-50 hover:bg-slate-50">
-              <TableHead className="px-4 text-xs font-semibold tracking-wide text-slate-600 uppercase">
-                Fecha y hora
-              </TableHead>
-              <TableHead className="px-4 text-xs font-semibold tracking-wide text-slate-600 uppercase">
-                Doc. Ref.
-              </TableHead>
-              <TableHead className="px-4 text-xs font-semibold tracking-wide text-slate-600 uppercase">
-                Tipo
-              </TableHead>
-              <TableHead className="px-4 text-xs font-semibold tracking-wide text-slate-600 uppercase">
-                Producto
-              </TableHead>
-              <TableHead className="px-4 text-xs font-semibold tracking-wide text-slate-600 uppercase">
-                Bodega / Ubicación
-              </TableHead>
-              <TableHead className="px-4 text-xs font-semibold tracking-wide text-slate-600 uppercase">
-                Tercero
-              </TableHead>
-              <TableHead className="px-4 text-right text-xs font-semibold tracking-wide text-slate-600 uppercase">
-                Cantidad
-              </TableHead>
-              <TableHead className="px-4 text-right text-xs font-semibold tracking-wide text-slate-600 uppercase">
-                Stock Anterior → Nuevo
-              </TableHead>
-              <TableHead className="px-4 text-xs font-semibold tracking-wide text-slate-600 uppercase">
-                Responsable
-              </TableHead>
-            </TableRow>
-          </TableHeader>
-
-          <TableBody>
-            {filteredMovements.length === 0 ? (
-              <TableRow>
-                <TableCell
-                  colSpan={9}
-                  className="py-12 text-center text-slate-500"
-                >
-                  <div className="flex flex-col items-center gap-2">
-                    <FileSpreadsheet className="size-6 text-slate-400" />
-                    <p className="text-sm font-medium text-slate-700">
-                      No hay movimientos de Kardex para los filtros aplicados.
-                    </p>
-                    <p className="text-xs text-slate-500">
-                      Selecciona otro tipo de movimiento o producto.
-                    </p>
-                  </div>
-                </TableCell>
-              </TableRow>
-            ) : (
-              filteredMovements.map((movement) => {
-                const delta = movement.newStock - movement.previousStock;
-                const isIncrease = delta >= 0;
-                const signedQuantity = isIncrease
-                  ? `+${formatInteger(movement.quantity)}`
-                  : `-${formatInteger(movement.quantity)}`;
-
-                return (
-                  <TableRow
-                    key={movement.id}
-                    className="border-slate-200 hover:bg-slate-50/80"
-                  >
-                    <TableCell className="px-4 py-3 text-xs text-slate-700 tabular-nums">
-                      {formatColombiaDateTime(movement.createdAtIso)}
-                    </TableCell>
-
-                    <TableCell className="px-4 py-3">
-                      <span className="font-mono text-xs font-medium text-slate-900">
-                        {movement.referenceDoc ?? "—"}
-                      </span>
-                      {movement.notes ? (
-                        <p
-                          title={movement.notes}
-                          className="mt-0.5 max-w-44 truncate text-[11px] text-slate-500"
-                        >
-                          {movement.notes}
-                        </p>
-                      ) : null}
-                    </TableCell>
-
-                    <TableCell className="px-4 py-3">
-                      <MovementTypeBadge type={movement.type} />
-                    </TableCell>
-
-                    <TableCell className="max-w-xs px-4 py-3 whitespace-normal">
-                      <p className="font-mono text-xs font-semibold text-slate-900">
-                        {movement.product.sku}
-                      </p>
-                      <p className="mt-0.5 text-xs text-slate-700">
-                        {movement.product.name}
-                      </p>
-                    </TableCell>
-
-                    <TableCell className="px-4 py-3 text-xs text-slate-700">
-                      {movement.location.name}
-                    </TableCell>
-
-                    <TableCell className="px-4 py-3 text-xs text-slate-700">
-                      {movement.thirdParty ? (
-                        <div>
-                          <p className="font-medium text-slate-800">
-                            {movement.thirdParty.name}
-                          </p>
-                          <p className="text-[11px] text-slate-500">
-                            {THIRD_PARTY_TYPE_LABELS[movement.thirdParty.type]}
-                          </p>
-                        </div>
-                      ) : (
-                        <span className="text-slate-400">—</span>
-                      )}
-                    </TableCell>
-
-                    <TableCell
-                      className={
-                        isIncrease
-                          ? "px-4 py-3 text-right font-mono text-xs font-semibold text-emerald-700 tabular-nums"
-                          : "px-4 py-3 text-right font-mono text-xs font-semibold text-red-700 tabular-nums"
-                      }
-                    >
-                      {signedQuantity}
-                    </TableCell>
-
-                    <TableCell className="px-4 py-3 text-right text-xs tabular-nums">
-                      <span className="inline-flex items-center justify-end gap-1.5">
-                        <span className="text-slate-500">
-                          {formatInteger(movement.previousStock)}
-                        </span>
-                        <ArrowRight className="size-3 text-slate-400" />
-                        <span className="font-semibold text-slate-900">
-                          {formatInteger(movement.newStock)}
-                        </span>
-                      </span>
-                    </TableCell>
-
-                    <TableCell className="px-4 py-3 text-xs text-slate-700">
-                      {movement.user.name}
-                    </TableCell>
+        <CardContent className="p-0">
+          {filteredMovements.length === 0 ? (
+            <div className="flex flex-col items-center justify-center px-6 py-12 text-center">
+              <History className="h-8 w-8 text-slate-300" />
+              <p className="mt-2 text-sm font-medium text-slate-700">
+                No se encontraron movimientos con estos filtros
+              </p>
+              <p className="mt-1 text-xs text-slate-500">
+                Ajusta el buscador o limpia los filtros para ver todo el
+                historial.
+              </p>
+            </div>
+          ) : (
+            <div className="overflow-x-auto">
+              <Table>
+                <TableHeader>
+                  <TableRow className="bg-slate-50 hover:bg-slate-50">
+                    <TableHead className="px-4 text-xs font-semibold tracking-wide text-slate-600 uppercase">
+                      Fecha / Hora
+                    </TableHead>
+                    <TableHead className="px-4 text-xs font-semibold tracking-wide text-slate-600 uppercase">
+                      Tipo
+                    </TableHead>
+                    <TableHead className="px-4 text-xs font-semibold tracking-wide text-slate-600 uppercase">
+                      Documento / Lote
+                    </TableHead>
+                    <TableHead className="px-4 text-xs font-semibold tracking-wide text-slate-600 uppercase">
+                      Ítem
+                    </TableHead>
+                    <TableHead className="px-4 text-xs font-semibold tracking-wide text-slate-600 uppercase">
+                      Bodega / Tercero
+                    </TableHead>
+                    <TableHead className="px-4 text-right text-xs font-semibold tracking-wide text-slate-600 uppercase">
+                      Cantidad
+                    </TableHead>
+                    <TableHead className="px-4 text-right text-xs font-semibold tracking-wide text-slate-600 uppercase">
+                      Saldo Físico
+                    </TableHead>
+                    <TableHead className="px-4 text-xs font-semibold tracking-wide text-slate-600 uppercase">
+                      Responsable / Notas
+                    </TableHead>
                   </TableRow>
-                );
-              })
-            )}
-          </TableBody>
-        </Table>
+                </TableHeader>
+                <TableBody>
+                  {filteredMovements.map((movement) => {
+                    const delta = getDeltaInfo(movement);
+                    const unitShort = UNIT_TYPE_SHORT[movement.item.unitType];
 
-        <div className="flex items-center justify-between border-t border-slate-200 bg-slate-50 px-4 py-2.5 text-xs text-slate-600">
-          <span>
-            Mostrando{" "}
-            <strong className="font-semibold text-slate-900 tabular-nums">
-              {formatInteger(filteredMovements.length)}
-            </strong>{" "}
-            de{" "}
-            <strong className="font-semibold text-slate-900 tabular-nums">
-              {formatInteger(data.movements.length)}
-            </strong>{" "}
-            movimientos
-          </span>
-          <span>Zona horaria: América/Bogotá (COT)</span>
-        </div>
-      </div>
+                    return (
+                      <TableRow
+                        key={movement.id}
+                        className="border-slate-200 align-top hover:bg-slate-50/80"
+                      >
+                        <TableCell className="px-4 py-3 text-xs whitespace-nowrap text-slate-600 tabular-nums">
+                          {formatColombiaDateTime(movement.createdAtIso)}
+                        </TableCell>
+
+                        <TableCell className="px-4 py-3">
+                          <MovementTypeBadge type={movement.type} />
+                        </TableCell>
+
+                        <TableCell className="px-4 py-3 text-xs">
+                          <p className="font-mono font-semibold text-slate-900">
+                            {movement.referenceDoc ??
+                              movement.productionOrder?.orderCode ??
+                              movement.saleOrder?.saleCode ??
+                              "—"}
+                          </p>
+                          {movement.lot ? (
+                            <p className="mt-0.5 font-mono text-[11px] text-slate-500">
+                              Lote: {movement.lot.lotBarcode}
+                            </p>
+                          ) : null}
+                          {movement.productionOrder &&
+                          movement.referenceDoc !==
+                            movement.productionOrder.orderCode ? (
+                            <p className="mt-0.5 font-mono text-[11px] text-slate-500">
+                              OP: {movement.productionOrder.orderCode}
+                            </p>
+                          ) : null}
+                          {movement.saleOrder &&
+                          movement.referenceDoc !==
+                            movement.saleOrder.saleCode ? (
+                            <p className="mt-0.5 font-mono text-[11px] text-slate-500">
+                              Venta: {movement.saleOrder.saleCode}
+                            </p>
+                          ) : null}
+                        </TableCell>
+
+                        <TableCell className="max-w-56 px-4 py-3 whitespace-normal">
+                          <p className="font-mono text-xs font-semibold text-slate-900">
+                            {movement.item.sku}
+                          </p>
+                          <p className="text-xs text-slate-700">
+                            {movement.item.name}
+                          </p>
+                        </TableCell>
+
+                        <TableCell className="max-w-48 px-4 py-3 text-xs whitespace-normal">
+                          <p className="font-medium text-slate-800">
+                            {movement.location.name}
+                          </p>
+                          {movement.thirdParty ? (
+                            <p className="mt-0.5 text-[11px] text-slate-500">
+                              {movement.thirdParty.name} (
+                              {
+                                THIRD_PARTY_TYPE_LABELS[
+                                  movement.thirdParty.type
+                                ]
+                              }
+                              )
+                            </p>
+                          ) : null}
+                        </TableCell>
+
+                        <TableCell
+                          className={`px-4 py-3 text-right font-mono text-xs font-semibold whitespace-nowrap tabular-nums ${delta.className}`}
+                        >
+                          {delta.prefix}
+                          {formatDecimalQuantity(
+                            movement.quantity,
+                            movement.item.unitType
+                          )}{" "}
+                          <span className="font-sans text-[11px] font-normal text-slate-500">
+                            {unitShort}
+                          </span>
+                        </TableCell>
+
+                        <TableCell className="px-4 py-3 text-right text-xs whitespace-nowrap tabular-nums">
+                          <span className="text-slate-500">
+                            {formatDecimalQuantity(
+                              movement.previousStock,
+                              movement.item.unitType
+                            )}
+                          </span>
+                          <span className="mx-1 text-slate-400">→</span>
+                          <span className="font-semibold text-slate-900">
+                            {formatDecimalQuantity(
+                              movement.newStock,
+                              movement.item.unitType
+                            )}
+                          </span>
+                        </TableCell>
+
+                        <TableCell className="max-w-64 px-4 py-3 text-xs whitespace-normal">
+                          <p className="font-medium text-slate-800">
+                            {movement.user.name}
+                          </p>
+                          {movement.notes ? (
+                            <p className="mt-0.5 text-[11px] text-slate-500">
+                              {movement.notes}
+                            </p>
+                          ) : null}
+                        </TableCell>
+                      </TableRow>
+                    );
+                  })}
+                </TableBody>
+              </Table>
+            </div>
+          )}
+        </CardContent>
+      </Card>
     </div>
   );
 }

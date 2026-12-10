@@ -1,15 +1,19 @@
 import { Suspense, type ReactElement } from "react";
 import { redirect } from "next/navigation";
 import {
-  InventoryTable,
+  InventoryWorkspace,
+  type InventoryTabKey,
   type StockFilterValue,
-} from "@/components/inventory/inventory-table";
+} from "@/components/inventory/inventory-workspace";
 import { Role } from "@/generated/prisma/enums";
 import { getCurrentUser } from "@/lib/auth/session";
 import { getInventoryPageData } from "@/lib/queries/inventory.queries";
 
 export interface InventoryPageProps {
-  readonly searchParams: Promise<{ readonly estado?: string }>;
+  readonly searchParams: Promise<{
+    readonly estado?: string;
+    readonly tab?: string;
+  }>;
 }
 
 function parseStockFilter(rawValue?: string): StockFilterValue {
@@ -22,6 +26,10 @@ function parseStockFilter(rawValue?: string): StockFilterValue {
     default:
       return "ALL";
   }
+}
+
+function parseTab(rawValue?: string): InventoryTabKey {
+  return rawValue?.toUpperCase() === "LOTS" ? "LOTS" : "CATALOG";
 }
 
 async function InventoryPageContent({
@@ -38,18 +46,26 @@ async function InventoryPageContent({
     getInventoryPageData(user.role),
   ]);
 
-  const canCreateProduct = user.role === Role.ADMIN;
-  const canRegisterMovement =
-    user.role === Role.ADMIN || user.role === Role.BODEGUERO;
-  const initialStockFilter = parseStockFilter(params.estado);
+  const canCreateItem =
+    user.role === Role.ADMIN ||
+    user.role === Role.PRODUCCION ||
+    user.role === Role.BODEGUERO ||
+    user.role === Role.CONTABILIDAD;
+
+  const canTransferLot =
+    user.role === Role.ADMIN ||
+    user.role === Role.BODEGUERO ||
+    user.role === Role.LOGISTICA ||
+    user.role === Role.PRODUCCION;
 
   return (
     <div className="mx-auto max-w-7xl">
-      <InventoryTable
+      <InventoryWorkspace
         data={data}
-        canCreateProduct={canCreateProduct}
-        canRegisterMovement={canRegisterMovement}
-        initialStockFilter={initialStockFilter}
+        canCreateItem={canCreateItem}
+        canTransferLot={canTransferLot}
+        initialTab={parseTab(params.tab)}
+        initialStockFilter={parseStockFilter(params.estado)}
       />
     </div>
   );
@@ -62,7 +78,7 @@ export default function InventoryPage({
     <Suspense
       fallback={
         <div className="mx-auto max-w-7xl rounded-md border border-slate-200 bg-white p-6 text-sm text-slate-500">
-          Cargando catálogo de inventario...
+          Cargando inventario unificado y lotes físicos...
         </div>
       }
     >

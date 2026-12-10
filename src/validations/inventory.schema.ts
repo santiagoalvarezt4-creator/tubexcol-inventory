@@ -1,10 +1,18 @@
 import { z } from "zod";
-import { MovementType, UnitType } from "../generated/prisma/enums";
+import { ItemType, LotStatus, UnitType } from "../generated/prisma/enums";
+import { nonNegativeDecimal3Schema } from "./production.schema";
 
 function emptyToUndefined(value: unknown): unknown {
   if (typeof value === "string") {
     const trimmed = value.trim();
     return trimmed.length === 0 ? undefined : trimmed;
+  }
+  return value;
+}
+
+function normalizeDecimalInput(value: unknown): unknown {
+  if (typeof value === "string") {
+    return value.trim().replace(/\s+/g, "").replace(",", ".");
   }
   return value;
 }
@@ -20,86 +28,87 @@ const optionalTrimmedString = (maxLength: number, fieldLabel: string) =>
       .optional()
   );
 
-export const createProductSchema = z.object({
-  sku: z
+const nonNegativeCurrencySchema = z.preprocess(
+  (value) => {
+    if (typeof value === "string" && value.trim().length === 0) {
+      return "0.00";
+    }
+    return normalizeDecimalInput(value);
+  },
+  z
+    .string({ error: "Ingresa un costo unitario válido en COP." })
+    .regex(/^\d{1,10}(\.\d{1,2})?$/, {
+      error: "El costo unitario debe ser >= 0 con máximo 2 decimales.",
+    })
+);
+
+const optionalPositiveLengthSchema = z.preprocess(
+  (value) => {
+    const cleaned = emptyToUndefined(value);
+    return cleaned === undefined ? undefined : normalizeDecimalInput(cleaned);
+  },
+  z
     .string()
+    .regex(/^\d{1,6}(\.\d{1,2})?$/, {
+      error: "La longitud en metros debe ser positiva con máximo 2 decimales.",
+    })
+    .refine((val) => /[1-9]/.test(val), {
+      error: "La longitud en metros debe ser mayor a 0.",
+    })
+    .optional()
+);
+
+export const createItemSchema = z.object({
+  sku: z
+    .string({ error: "Ingresa un SKU técnico." })
     .trim()
     .min(2, { error: "El SKU debe tener al menos 2 caracteres." })
     .max(50, { error: "El SKU no puede superar 50 caracteres." })
     .transform((value) => value.toUpperCase())
     .refine((value) => /^[A-Z0-9][A-Z0-9._-]*$/.test(value), {
       error:
-        "El SKU solo permite letras mayúsculas, números, guiones, puntos o guion bajo.",
+        "El SKU solo permite mayúsculas, números, guiones, puntos o guion bajo.",
     }),
+  barcode: z.preprocess(
+    emptyToUndefined,
+    z
+      .string()
+      .max(64, { error: "El código de barras no puede superar 64 caracteres." })
+      .transform((value) => value.toUpperCase())
+      .refine((value) => /^[A-Z0-9._-]+$/.test(value), {
+        error: "El código de barras solo permite letras, números y guiones.",
+      })
+      .optional()
+  ),
   name: z
-    .string()
+    .string({ error: "Ingresa el nombre del ítem." })
     .trim()
     .min(3, { error: "El nombre debe tener al menos 3 caracteres." })
     .max(200, { error: "El nombre no puede superar 200 caracteres." }),
   description: optionalTrimmedString(500, "La descripción"),
+  itemType: z.enum(ItemType, {
+    error: "Selecciona un tipo de ítem válido.",
+  }),
+  isCustomTube: z.boolean().default(false),
   categoryId: z.uuid({ error: "Selecciona una categoría válida." }),
   unitType: z.enum(UnitType, {
     error: "Selecciona una unidad de medida válida.",
   }),
   diameter: optionalTrimmedString(30, "El diámetro"),
-  minStock: z.coerce
-    .number({ error: "El stock mínimo debe ser un número entero." })
-    .int({ error: "El stock mínimo debe ser un número entero." })
-    .min(0, { error: "El stock mínimo no puede ser negativo." })
-    .max(1_000_000, { error: "El stock mínimo excede el límite permitido." }),
-  unitCost: z
-    .preprocess(
-      (value) =>
-        typeof value === "string" ? value.trim().replace(",", ".") : value,
-      z.coerce
-        .number({ error: "El costo unitario debe ser un número válido." })
-        .positive({ error: "El costo unitario debe ser mayor a 0." })
-        .max(9_999_999_999.99, {
-          error: "El costo unitario excede el límite de Decimal(12,2).",
-        })
-    )
-    .refine((value) => /^\d+(\.\d{1,2})?$/.test(value.toString()), {
-      error: "El costo unitario admite máximo 2 decimales.",
-    }),
+  lengthMeters: optionalPositiveLengthSchema,
+  minStock: nonNegativeDecimal3Schema,
+  unitCost: nonNegativeCurrencySchema,
 });
 
-export type CreateProductInput = z.infer<typeof createProductSchema>;
+export type CreateItemInput = z.infer<typeof createItemSchema>;
 
-export const adjustmentDirectionSchema = z.enum(["INCREASE", "DECREASE"]);
-export type AdjustmentDirection = z.infer<typeof adjustmentDirectionSchema>;
-
-export const createMovementSchema = z.object({
-  productId: z.uuid({ error: "Selecciona un producto válido." }),
-  locationId: z.uuid({ error: "Selecciona una bodega o ubicación válida." }),
-  thirdPartyId: z.preprocess(
-    (value) => {
-      if (value === "__NONE__") {
-        return undefined;
-      }
-      return emptyToUndefined(value);
-    },
-    z.uuid({ error: "El tercero seleccionado no es válido." }).optional()
-  ),
-  type: z.enum(MovementType, {
-    error: "Selecciona un tipo de movimiento válido.",
+export const transferLotStatusSchema = z.object({
+  lotId: z.uuid({ error: "Lote inválido." }),
+  newStatus: z.enum(LotStatus, {
+    error: "Selecciona un estado físico válido.",
   }),
-  /**
-   * Dirección del ajuste cuando `type === AJUSTE`:
-   * - `INCREASE`: suma `quantity` al stock actual (sobrante en conteo físico).
-   * - `DECREASE`: resta `quantity` del stock actual (faltante en conteo físico, valida no negativo).
-   * Para otros tipos de movimiento este campo se ignora.
-   */
-  adjustmentDirection: z.preprocess(
-    emptyToUndefined,
-    adjustmentDirectionSchema.optional().default("INCREASE")
-  ),
-  quantity: z.coerce
-    .number({ error: "La cantidad debe ser un número entero." })
-    .int({ error: "La cantidad debe ser un número entero." })
-    .positive({ error: "La cantidad debe ser mayor a 0." })
-    .max(1_000_000, { error: "La cantidad excede el límite permitido." }),
-  referenceDoc: optionalTrimmedString(60, "El documento de referencia"),
-  notes: optionalTrimmedString(500, "Las notas"),
+  newLocationId: z.uuid({ error: "Selecciona una bodega destino válida." }),
+  notes: optionalTrimmedString(500, "Las observaciones"),
 });
 
-export type CreateMovementInput = z.infer<typeof createMovementSchema>;
+export type TransferLotStatusInput = z.infer<typeof transferLotStatusSchema>;

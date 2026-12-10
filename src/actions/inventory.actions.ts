@@ -1,21 +1,32 @@
 "use server";
 
+import { randomInt } from "node:crypto";
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
-import { MovementType, Prisma, Role } from "../generated/prisma/client";
+import {
+  LotStatus,
+  MovementType,
+  Prisma,
+  Role,
+} from "../generated/prisma/client";
+import { canRoleViewCosts } from "../lib/auth/roles";
 import { AuthError, requireRole } from "../lib/auth/session";
+import {
+  LOT_ALLOWED_TRANSITIONS,
+  LOT_STATUS_LABELS,
+} from "../lib/inventory/constants";
 import { prisma } from "../lib/prisma";
 import {
-  createMovementSchema,
-  createProductSchema,
-  type AdjustmentDirection,
+  createItemSchema,
+  transferLotStatusSchema,
 } from "../validations/inventory.schema";
+import { isValidQuantityForUnit } from "../validations/raw-material.schema";
 
-export interface ActionFieldErrors {
+export interface InventoryFieldErrors {
   readonly [field: string]: readonly string[] | undefined;
 }
 
-export type ActionResult<TData> =
+export type InventoryActionResult<TData> =
   | {
       readonly ok: true;
       readonly message: string;
@@ -24,102 +35,103 @@ export type ActionResult<TData> =
   | {
       readonly ok: false;
       readonly error: string;
-      readonly fieldErrors?: ActionFieldErrors;
+      readonly fieldErrors?: InventoryFieldErrors;
     };
 
-class DomainBusinessError extends Error {
+class InventoryDomainError extends Error {
   public constructor(message: string) {
     super(message);
-    this.name = "DomainBusinessError";
+    this.name = "InventoryDomainError";
   }
 }
 
-const lockedProductRowSchema = z.object({
+const decimalValueSchema = z.union([z.string(), z.instanceof(Prisma.Decimal)]);
+
+const lockedLotRowSchema = z.object({
   id: z.uuid(),
-  sku: z.string(),
-  name: z.string(),
-  current_stock: z.number().int(),
-  active: z.boolean(),
+  lot_barcode: z.string(),
+  item_id: z.uuid(),
+  location_id: z.uuid(),
+  quantity: decimalValueSchema,
+  status: z.enum(LotStatus),
 });
 
-/**
- * Calcula el nuevo stock tras aplicar un movimiento de Kardex.
- * - ENTRADA / DEVOLUCION: suman `quantity` al stock actual.
- * - SALIDA / MERMA: restan `quantity` (prohibido dejar stock negativo).
- * - AJUSTE: aplica `adjustmentDirection` (`INCREASE` suma, `DECREASE` resta sin permitir negativo).
- */
-function calculateNextStock(
-  previousStock: number,
-  sku: string,
-  type: MovementType,
-  quantity: number,
-  adjustmentDirection: AdjustmentDirection
-): number {
-  switch (type) {
-    case MovementType.ENTRADA:
-    case MovementType.DEVOLUCION:
-      return previousStock + quantity;
+const lockedItemRowSchema = z.object({
+  id: z.uuid(),
+  sku: z.string(),
+  current_stock: decimalValueSchema,
+});
 
-    case MovementType.SALIDA:
-    case MovementType.MERMA: {
-      if (quantity > previousStock) {
-        throw new DomainBusinessError(
-          `Stock insuficiente para ${sku}. Disponible: ${previousStock}, solicitado: ${quantity}.`
-        );
-      }
-      return previousStock - quantity;
-    }
-
-    case MovementType.AJUSTE: {
-      if (adjustmentDirection === "DECREASE") {
-        if (quantity > previousStock) {
-          throw new DomainBusinessError(
-            `El ajuste negativo excede el stock actual de ${sku}. Disponible: ${previousStock}, reducción solicitada: ${quantity}.`
-          );
-        }
-        return previousStock - quantity;
-      }
-      return previousStock + quantity;
+async function generateUniqueItemBarcode(): Promise<string> {
+  for (let attempt = 0; attempt < 10; attempt += 1) {
+    const suffix = String(randomInt(1_000_000, 9_999_999));
+    const candidate = `770999${suffix}`;
+    const existing = await prisma.item.findUnique({
+      where: { barcode: candidate },
+      select: { id: true },
+    });
+    if (!existing) {
+      return candidate;
     }
   }
+  return `770999${Date.now().toString().slice(-7)}`;
 }
 
-function getFormString(formData: FormData, key: string): string {
-  const value = formData.get(key);
-  return typeof value === "string" ? value : "";
+function getUniqueConflictField(
+  error: Prisma.PrismaClientKnownRequestError
+): "sku" | "barcode" | null {
+  const target = error.meta?.target;
+  const serialized = Array.isArray(target)
+    ? target.join(",")
+    : typeof target === "string"
+      ? target
+      : "";
+  if (serialized.includes("barcode")) {
+    return "barcode";
+  }
+  if (serialized.includes("sku")) {
+    return "sku";
+  }
+  return null;
 }
 
-export interface CreateProductResultData {
+export interface CreateItemResultData {
   readonly id: string;
   readonly sku: string;
+  readonly barcode: string;
 }
 
-export async function createProductAction(
-  formData: FormData
-): Promise<ActionResult<CreateProductResultData>> {
+export async function createItemAction(
+  rawInput: unknown
+): Promise<InventoryActionResult<CreateItemResultData>> {
   try {
-    await requireRole([Role.ADMIN]);
+    const sessionUser = await requireRole([
+      Role.ADMIN,
+      Role.PRODUCCION,
+      Role.BODEGUERO,
+      Role.CONTABILIDAD,
+    ]);
 
-    const parsed = createProductSchema.safeParse({
-      sku: getFormString(formData, "sku"),
-      name: getFormString(formData, "name"),
-      description: getFormString(formData, "description"),
-      categoryId: getFormString(formData, "categoryId"),
-      unitType: getFormString(formData, "unitType"),
-      diameter: getFormString(formData, "diameter"),
-      minStock: getFormString(formData, "minStock"),
-      unitCost: getFormString(formData, "unitCost"),
-    });
-
+    const parsed = createItemSchema.safeParse(rawInput);
     if (!parsed.success) {
       return {
         ok: false,
-        error: "Revisa los campos del producto antes de guardar.",
+        error: "Revisa los campos del ítem antes de guardar.",
         fieldErrors: z.flattenError(parsed.error).fieldErrors,
       };
     }
 
     const input = parsed.data;
+
+    if (!isValidQuantityForUnit(input.minStock, input.unitType)) {
+      return {
+        ok: false,
+        error: "El stock mínimo debe ser un número entero para esta unidad.",
+        fieldErrors: {
+          minStock: ["Ingresa un número entero sin decimales."],
+        },
+      };
+    }
 
     const category = await prisma.category.findUnique({
       where: { id: input.categoryId },
@@ -134,32 +146,51 @@ export async function createProductAction(
       };
     }
 
-    const created = await prisma.product.create({
+    const resolvedBarcode =
+      input.barcode ?? (await generateUniqueItemBarcode());
+
+    // Regla estricta de privacidad: roles sin visibilidad de costos crean con unitCost = 0.00
+    // para que Contabilidad o Administración completen el costeo posteriormente.
+    const resolvedUnitCost = canRoleViewCosts(sessionUser.role)
+      ? new Prisma.Decimal(input.unitCost)
+      : new Prisma.Decimal("0.00");
+
+    const created = await prisma.item.create({
       data: {
         sku: input.sku,
+        barcode: resolvedBarcode,
         name: input.name,
         description: input.description ?? null,
+        itemType: input.itemType,
+        isCustomTube: input.isCustomTube,
         categoryId: input.categoryId,
         unitType: input.unitType,
         diameter: input.diameter ?? null,
-        currentStock: 0,
-        minStock: input.minStock,
-        unitCost: new Prisma.Decimal(input.unitCost.toFixed(2)),
+        lengthMeters: input.lengthMeters
+          ? new Prisma.Decimal(input.lengthMeters)
+          : null,
+        currentStock: new Prisma.Decimal("0.000"),
+        reservedStock: new Prisma.Decimal("0.000"),
+        minStock: new Prisma.Decimal(input.minStock),
+        unitCost: resolvedUnitCost,
         active: true,
       },
-      select: { id: true, sku: true },
+      select: { id: true, sku: true, barcode: true },
     });
 
     revalidatePath("/dashboard/inventario");
+    revalidatePath("/dashboard/recetas");
+    revalidatePath("/dashboard/produccion");
+    revalidatePath("/dashboard/materia-prima");
     revalidatePath("/dashboard");
 
     return {
       ok: true,
-      message: `Producto ${created.sku} creado correctamente con stock inicial en 0.`,
+      message: `${input.isCustomTube ? "Tubo especial" : "Ítem"} ${created.sku} creado (Código: ${created.barcode}).`,
       data: created,
     };
   } catch (error: unknown) {
-    if (error instanceof AuthError) {
+    if (error instanceof AuthError || error instanceof InventoryDomainError) {
       return { ok: false, error: error.message };
     }
 
@@ -167,49 +198,54 @@ export async function createProductAction(
       error instanceof Prisma.PrismaClientKnownRequestError &&
       error.code === "P2002"
     ) {
+      const conflictField = getUniqueConflictField(error);
+      if (conflictField === "barcode") {
+        return {
+          ok: false,
+          error: "Ya existe otro ítem con ese mismo código de barras.",
+          fieldErrors: {
+            barcode: ["Este código de barras ya está registrado."],
+          },
+        };
+      }
       return {
         ok: false,
-        error: "Ya existe un producto registrado con ese código SKU.",
-        fieldErrors: { sku: ["Este SKU ya está registrado en el inventario."] },
+        error: "Ya existe un ítem registrado con ese código SKU.",
+        fieldErrors: { sku: ["Este SKU ya está registrado en el catálogo."] },
       };
     }
 
-    console.error("Error en createProductAction:", error);
+    console.error("Error en createItemAction:", error);
     return {
       ok: false,
-      error: "No fue posible crear el producto. Intenta nuevamente.",
+      error: "No fue posible crear el ítem. Intenta nuevamente.",
     };
   }
 }
 
-export interface RegisterMovementResultData {
-  readonly movementId: string;
-  readonly productSku: string;
-  readonly previousStock: number;
-  readonly newStock: number;
+export interface UpdateLotStateResultData {
+  readonly lotId: string;
+  readonly lotBarcode: string;
+  readonly status: LotStatus;
+  readonly locationName: string;
 }
 
-export async function registerMovementAction(
-  formData: FormData
-): Promise<ActionResult<RegisterMovementResultData>> {
+export async function updateLotPhysicalStateAction(
+  rawInput: unknown
+): Promise<InventoryActionResult<UpdateLotStateResultData>> {
   try {
-    const sessionUser = await requireRole([Role.ADMIN, Role.BODEGUERO]);
+    const sessionUser = await requireRole([
+      Role.ADMIN,
+      Role.BODEGUERO,
+      Role.LOGISTICA,
+      Role.PRODUCCION,
+    ]);
 
-    const parsed = createMovementSchema.safeParse({
-      productId: getFormString(formData, "productId"),
-      locationId: getFormString(formData, "locationId"),
-      thirdPartyId: getFormString(formData, "thirdPartyId"),
-      type: getFormString(formData, "type"),
-      adjustmentDirection: getFormString(formData, "adjustmentDirection"),
-      quantity: getFormString(formData, "quantity"),
-      referenceDoc: getFormString(formData, "referenceDoc"),
-      notes: getFormString(formData, "notes"),
-    });
-
+    const parsed = transferLotStatusSchema.safeParse(rawInput);
     if (!parsed.success) {
       return {
         ok: false,
-        error: "Revisa los datos del movimiento antes de registrar.",
+        error: "Revisa los datos del traslado o cambio de estado del lote.",
         fieldErrors: z.flattenError(parsed.error).fieldErrors,
       };
     }
@@ -217,106 +253,140 @@ export async function registerMovementAction(
     const input = parsed.data;
 
     const result = await prisma.$transaction(async (tx) => {
-      // Bloqueo pesimista a nivel de fila (FOR UPDATE) para garantizar consistencia atómica del stock
-      const rawLockedRows = await tx.$queryRaw<unknown[]>`
-        SELECT id, sku, name, current_stock, active
-        FROM products
-        WHERE id = ${input.productId}::uuid
+      const lotRows = await tx.$queryRaw<unknown[]>`
+        SELECT id, lot_barcode, item_id, location_id, quantity, status
+        FROM inventory_lots
+        WHERE id = ${input.lotId}::uuid
         FOR UPDATE
       `;
 
-      const firstRow = rawLockedRows[0];
-      if (!firstRow) {
-        throw new DomainBusinessError("El producto seleccionado no existe.");
+      const firstLotRow = lotRows[0];
+      if (!firstLotRow) {
+        throw new InventoryDomainError("El lote seleccionado no existe.");
       }
+      const lot = lockedLotRowSchema.parse(firstLotRow);
 
-      const lockedProduct = lockedProductRowSchema.parse(firstRow);
-
-      if (!lockedProduct.active) {
-        throw new DomainBusinessError(
-          `El producto ${lockedProduct.sku} se encuentra inactivo y no admite movimientos.`
+      const allowedNext = LOT_ALLOWED_TRANSITIONS[lot.status];
+      if (allowedNext.length === 0) {
+        throw new InventoryDomainError(
+          `El lote ${lot.lot_barcode} está en estado terminal (${LOT_STATUS_LABELS[lot.status]}) y no puede modificarse.`
         );
       }
 
-      const location = await tx.location.findUnique({
-        where: { id: input.locationId },
-        select: { id: true },
-      });
-
-      if (!location) {
-        throw new DomainBusinessError(
-          "La bodega o ubicación seleccionada no existe."
+      if (!allowedNext.includes(input.newStatus)) {
+        throw new InventoryDomainError(
+          `Transición no permitida para el lote ${lot.lot_barcode}: de ${LOT_STATUS_LABELS[lot.status]} a ${LOT_STATUS_LABELS[input.newStatus]}.`
         );
       }
 
-      if (input.thirdPartyId) {
-        const thirdParty = await tx.thirdParty.findUnique({
-          where: { id: input.thirdPartyId },
-          select: { id: true },
-        });
-        if (!thirdParty) {
-          throw new DomainBusinessError("El tercero seleccionado no existe.");
-        }
+      if (
+        lot.status === input.newStatus &&
+        lot.location_id === input.newLocationId
+      ) {
+        throw new InventoryDomainError(
+          "Selecciona una ubicación diferente o un nuevo estado físico para registrar el cambio."
+        );
       }
 
-      const previousStock = lockedProduct.current_stock;
-      const newStock = calculateNextStock(
-        previousStock,
-        lockedProduct.sku,
-        input.type,
-        input.quantity,
-        input.adjustmentDirection
+      const [previousLocation, targetLocation] = await Promise.all([
+        tx.location.findUnique({
+          where: { id: lot.location_id },
+          select: { name: true },
+        }),
+        tx.location.findUnique({
+          where: { id: input.newLocationId },
+          select: { id: true, name: true },
+        }),
+      ]);
+
+      if (!targetLocation) {
+        throw new InventoryDomainError(
+          "La bodega destino seleccionada no existe."
+        );
+      }
+
+      const itemRows = await tx.$queryRaw<unknown[]>`
+        SELECT id, sku, current_stock
+        FROM items
+        WHERE id = ${lot.item_id}::uuid
+        FOR UPDATE
+      `;
+
+      const firstItemRow = itemRows[0];
+      if (!firstItemRow) {
+        throw new InventoryDomainError("El ítem asociado al lote no existe.");
+      }
+      const lockedItem = lockedItemRowSchema.parse(firstItemRow);
+
+      const lotQuantity = new Prisma.Decimal(lot.quantity.toString());
+      const physicalStock = new Prisma.Decimal(
+        lockedItem.current_stock.toString()
       );
 
-      const movement = await tx.inventoryMovement.create({
+      await tx.inventoryLot.update({
+        where: { id: lot.id },
         data: {
-          productId: lockedProduct.id,
-          userId: sessionUser.userId,
-          locationId: input.locationId,
-          thirdPartyId: input.thirdPartyId ?? null,
-          type: input.type,
-          quantity: input.quantity,
-          previousStock,
-          newStock,
-          referenceDoc: input.referenceDoc ?? null,
-          notes: input.notes ?? null,
+          status: input.newStatus,
+          locationId: targetLocation.id,
         },
-        select: { id: true },
       });
 
-      await tx.product.update({
-        where: { id: lockedProduct.id },
-        data: { currentStock: newStock },
-        select: { id: true },
+      // Registro de trazabilidad en Kardex (AJUSTE sin alterar el saldo total físico).
+      const auditParts: string[] = [
+        `Cambio físico lote ${lot.lot_barcode}: ${LOT_STATUS_LABELS[lot.status]} → ${LOT_STATUS_LABELS[input.newStatus]}`,
+        `Ubicación: ${previousLocation?.name ?? "N/A"} → ${targetLocation.name}`,
+      ];
+      if (input.notes) {
+        auditParts.push(input.notes);
+      }
+
+      const movementQuantity =
+        lotQuantity.comparedTo(new Prisma.Decimal(0)) > 0
+          ? lotQuantity
+          : new Prisma.Decimal("0.001");
+
+      await tx.inventoryMovement.create({
+        data: {
+          itemId: lockedItem.id,
+          userId: sessionUser.userId,
+          locationId: targetLocation.id,
+          lotId: lot.id,
+          type: MovementType.AJUSTE,
+          quantity: movementQuantity,
+          previousStock: physicalStock,
+          newStock: physicalStock,
+          referenceDoc: lot.lot_barcode,
+          notes: auditParts.join(" | "),
+        },
       });
 
       return {
-        movementId: movement.id,
-        productSku: lockedProduct.sku,
-        previousStock,
-        newStock,
+        lotId: lot.id,
+        lotBarcode: lot.lot_barcode,
+        status: input.newStatus,
+        locationName: targetLocation.name,
       };
     });
 
     revalidatePath("/dashboard/inventario");
     revalidatePath("/dashboard/kardex");
+    revalidatePath("/dashboard/produccion");
     revalidatePath("/dashboard");
 
     return {
       ok: true,
-      message: `Movimiento registrado para ${result.productSku} (${result.previousStock} → ${result.newStock}).`,
+      message: `Lote ${result.lotBarcode} actualizado a ${LOT_STATUS_LABELS[result.status]} en ${result.locationName}.`,
       data: result,
     };
   } catch (error: unknown) {
-    if (error instanceof AuthError || error instanceof DomainBusinessError) {
+    if (error instanceof AuthError || error instanceof InventoryDomainError) {
       return { ok: false, error: error.message };
     }
 
-    console.error("Error en registerMovementAction:", error);
+    console.error("Error en updateLotPhysicalStateAction:", error);
     return {
       ok: false,
-      error:
-        "No fue posible registrar el movimiento de Kardex. Intenta nuevamente.",
+      error: "No fue posible actualizar el estado físico del lote.",
     };
   }
 }

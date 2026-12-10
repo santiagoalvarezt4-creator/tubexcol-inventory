@@ -3,8 +3,9 @@ import { Badge } from "@/components/ui/badge";
 import { getStockStatus, type StockStatus } from "@/lib/inventory/constants";
 
 export interface StockStatusBadgeProps {
-  readonly currentStock: number;
-  readonly minStock: number;
+  readonly currentStock: string | number;
+  readonly minStock: string | number;
+  readonly isCustomTube?: boolean;
 }
 
 const STATUS_STYLES: Readonly<
@@ -30,8 +31,21 @@ const STATUS_STYLES: Readonly<
 export function StockStatusBadge({
   currentStock,
   minStock,
+  isCustomTube = false,
 }: StockStatusBadgeProps): ReactElement {
   const status = getStockStatus(currentStock, minStock);
+
+  if (isCustomTube && status === "OUT_OF_STOCK") {
+    return (
+      <Badge
+        variant="outline"
+        className="rounded-md border-slate-300 bg-slate-100 px-2 py-0.5 text-xs font-medium text-slate-700"
+      >
+        Bajo Pedido
+      </Badge>
+    );
+  }
+
   const config = STATUS_STYLES[status];
 
   return (

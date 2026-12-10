@@ -1,10 +1,11 @@
 import {
-  MovementType,
+  ItemType,
+  LotStatus,
   Prisma,
   Role,
-  ThirdPartyType,
   UnitType,
 } from "../../generated/prisma/client";
+import { canRoleViewCosts } from "../auth/roles";
 import { prisma } from "../prisma";
 
 export interface CategoryOption {
@@ -18,63 +19,89 @@ export interface LocationOption {
   readonly name: string;
 }
 
-export interface ThirdPartyOption {
-  readonly id: string;
-  readonly name: string;
-  readonly type: ThirdPartyType;
-}
-
-export interface ProductSelectOption {
+export interface StandardInventoryItemRow {
   readonly id: string;
   readonly sku: string;
-  readonly name: string;
-  readonly currentStock: number;
-  readonly unitType: UnitType;
-}
-
-export interface StandardInventoryProductRow {
-  readonly id: string;
-  readonly sku: string;
+  readonly barcode: string;
   readonly name: string;
   readonly description: string | null;
-  readonly diameter: string | null;
+  readonly itemType: ItemType;
+  readonly isCustomTube: boolean;
   readonly unitType: UnitType;
-  readonly currentStock: number;
-  readonly minStock: number;
+  readonly diameter: string | null;
+  readonly lengthMeters: string | null;
+  readonly currentStock: string;
+  readonly reservedStock: string;
+  readonly availableStock: string;
+  readonly minStock: string;
   readonly active: boolean;
   readonly category: CategoryOption;
+  readonly lotsCount: number;
 }
 
-export interface AdminInventoryProductRow extends StandardInventoryProductRow {
+export interface CostAwareInventoryItemRow extends StandardInventoryItemRow {
   readonly unitCostCop: string;
   readonly totalValueCop: string;
 }
 
+export interface InventoryLotRow {
+  readonly id: string;
+  readonly lotBarcode: string;
+  readonly status: LotStatus;
+  readonly quantity: string;
+  readonly createdAtIso: string;
+  readonly updatedAtIso: string;
+  readonly item: {
+    readonly id: string;
+    readonly sku: string;
+    readonly barcode: string;
+    readonly name: string;
+    readonly itemType: ItemType;
+    readonly isCustomTube: boolean;
+    readonly unitType: UnitType;
+    readonly currentStock: string;
+    readonly reservedStock: string;
+    readonly availableStock: string;
+  };
+  readonly location: {
+    readonly id: string;
+    readonly name: string;
+  };
+  readonly productionOrder: {
+    readonly id: string;
+    readonly orderCode: string;
+    readonly machineCode: string;
+  } | null;
+}
+
+interface InventoryPageBaseData {
+  readonly lots: readonly InventoryLotRow[];
+  readonly categories: readonly CategoryOption[];
+  readonly locations: readonly LocationOption[];
+}
+
 export type InventoryPageData =
-  | {
+  | (InventoryPageBaseData & {
       readonly canViewCosts: true;
-      readonly products: readonly AdminInventoryProductRow[];
+      readonly items: readonly CostAwareInventoryItemRow[];
       readonly totalValuationCop: string;
-      readonly categories: readonly CategoryOption[];
-      readonly locations: readonly LocationOption[];
-      readonly thirdParties: readonly ThirdPartyOption[];
-    }
-  | {
+    })
+  | (InventoryPageBaseData & {
       readonly canViewCosts: false;
-      readonly products: readonly StandardInventoryProductRow[];
-      readonly categories: readonly CategoryOption[];
-      readonly locations: readonly LocationOption[];
-      readonly thirdParties: readonly ThirdPartyOption[];
-    };
+      readonly items: readonly StandardInventoryItemRow[];
+    });
 
 /**
- * Consulta de inventario con aislamiento estricto de costos por rol en Prisma:
- * `unitCost` nunca se selecciona ni serializa cuando el rol es distinto de `ADMIN`.
+ * Consulta unificada de Inventario (`Item`) y Lotes Físicos (`InventoryLot`).
+ * Regla estricta de seguridad: `unitCost` y valorización en COP solo se seleccionan
+ * en Prisma cuando `canRoleViewCosts(role)` es `true` (`ADMIN` y `CONTABILIDAD`).
  */
 export async function getInventoryPageData(
   role: Role
 ): Promise<InventoryPageData> {
-  const [categories, locations, thirdParties] = await Promise.all([
+  const showCosts = canRoleViewCosts(role);
+
+  const [categories, locations, rawLots] = await Promise.all([
     prisma.category.findMany({
       select: { id: true, name: true, slug: true },
       orderBy: { name: "asc" },
@@ -83,201 +110,188 @@ export async function getInventoryPageData(
       select: { id: true, name: true },
       orderBy: { name: "asc" },
     }),
-    prisma.thirdParty.findMany({
-      select: { id: true, name: true, type: true },
-      orderBy: [{ type: "asc" }, { name: "asc" }],
+    prisma.inventoryLot.findMany({
+      select: {
+        id: true,
+        lotBarcode: true,
+        status: true,
+        quantity: true,
+        createdAt: true,
+        updatedAt: true,
+        item: {
+          select: {
+            id: true,
+            sku: true,
+            barcode: true,
+            name: true,
+            itemType: true,
+            isCustomTube: true,
+            unitType: true,
+            currentStock: true,
+            reservedStock: true,
+          },
+        },
+        location: {
+          select: { id: true, name: true },
+        },
+        productionOrder: {
+          select: {
+            id: true,
+            orderCode: true,
+            machine: { select: { code: true } },
+          },
+        },
+      },
+      orderBy: [{ updatedAt: "desc" }, { id: "desc" }],
+      take: 250,
     }),
   ]);
 
-  if (role === Role.ADMIN) {
-    const rawProducts = await prisma.product.findMany({
+  const lots: InventoryLotRow[] = rawLots.map((lot) => ({
+    id: lot.id,
+    lotBarcode: lot.lotBarcode,
+    status: lot.status,
+    quantity: lot.quantity.toFixed(3),
+    createdAtIso: lot.createdAt.toISOString(),
+    updatedAtIso: lot.updatedAt.toISOString(),
+    item: {
+      id: lot.item.id,
+      sku: lot.item.sku,
+      barcode: lot.item.barcode,
+      name: lot.item.name,
+      itemType: lot.item.itemType,
+      isCustomTube: lot.item.isCustomTube,
+      unitType: lot.item.unitType,
+      currentStock: lot.item.currentStock.toFixed(3),
+      reservedStock: lot.item.reservedStock.toFixed(3),
+      availableStock: lot.item.currentStock
+        .sub(lot.item.reservedStock)
+        .toFixed(3),
+    },
+    location: lot.location,
+    productionOrder: lot.productionOrder
+      ? {
+          id: lot.productionOrder.id,
+          orderCode: lot.productionOrder.orderCode,
+          machineCode: lot.productionOrder.machine.code,
+        }
+      : null,
+  }));
+
+  if (showCosts) {
+    const rawItems = await prisma.item.findMany({
       select: {
         id: true,
         sku: true,
+        barcode: true,
         name: true,
         description: true,
-        diameter: true,
+        itemType: true,
+        isCustomTube: true,
         unitType: true,
+        diameter: true,
+        lengthMeters: true,
         currentStock: true,
+        reservedStock: true,
         minStock: true,
-        active: true,
         unitCost: true,
-        category: {
-          select: { id: true, name: true, slug: true },
-        },
+        active: true,
+        category: { select: { id: true, name: true, slug: true } },
+        _count: { select: { lots: true } },
       },
-      orderBy: [{ active: "desc" }, { sku: "asc" }],
+      orderBy: [{ active: "desc" }, { itemType: "asc" }, { sku: "asc" }],
     });
 
     let totalValuation = new Prisma.Decimal(0);
-    const products: AdminInventoryProductRow[] = rawProducts.map((product) => {
-      const lineValue = product.unitCost.mul(product.currentStock);
+    const items: CostAwareInventoryItemRow[] = rawItems.map((item) => {
+      const available = item.currentStock.sub(item.reservedStock);
+      const lineValue = item.unitCost.mul(item.currentStock);
       totalValuation = totalValuation.add(lineValue);
 
       return {
-        id: product.id,
-        sku: product.sku,
-        name: product.name,
-        description: product.description,
-        diameter: product.diameter,
-        unitType: product.unitType,
-        currentStock: product.currentStock,
-        minStock: product.minStock,
-        active: product.active,
-        category: product.category,
-        unitCostCop: product.unitCost.toFixed(2),
+        id: item.id,
+        sku: item.sku,
+        barcode: item.barcode,
+        name: item.name,
+        description: item.description,
+        itemType: item.itemType,
+        isCustomTube: item.isCustomTube,
+        unitType: item.unitType,
+        diameter: item.diameter,
+        lengthMeters: item.lengthMeters ? item.lengthMeters.toFixed(2) : null,
+        currentStock: item.currentStock.toFixed(3),
+        reservedStock: item.reservedStock.toFixed(3),
+        availableStock: available.toFixed(3),
+        minStock: item.minStock.toFixed(3),
+        active: item.active,
+        category: item.category,
+        lotsCount: item._count.lots,
+        unitCostCop: item.unitCost.toFixed(2),
         totalValueCop: lineValue.toFixed(2),
       };
     });
 
     return {
       canViewCosts: true,
-      products,
+      items,
       totalValuationCop: totalValuation.toFixed(2),
+      lots,
       categories,
       locations,
-      thirdParties,
     };
   }
 
-  const products = await prisma.product.findMany({
+  // Roles sin visibilidad de costos: `unitCost` nunca se selecciona en Prisma
+  const rawItems = await prisma.item.findMany({
     select: {
       id: true,
       sku: true,
+      barcode: true,
       name: true,
       description: true,
-      diameter: true,
+      itemType: true,
+      isCustomTube: true,
       unitType: true,
+      diameter: true,
+      lengthMeters: true,
       currentStock: true,
+      reservedStock: true,
       minStock: true,
       active: true,
-      category: {
-        select: { id: true, name: true, slug: true },
-      },
+      category: { select: { id: true, name: true, slug: true } },
+      _count: { select: { lots: true } },
     },
-    orderBy: [{ active: "desc" }, { sku: "asc" }],
+    orderBy: [{ active: "desc" }, { itemType: "asc" }, { sku: "asc" }],
+  });
+
+  const items: StandardInventoryItemRow[] = rawItems.map((item) => {
+    const available = item.currentStock.sub(item.reservedStock);
+    return {
+      id: item.id,
+      sku: item.sku,
+      barcode: item.barcode,
+      name: item.name,
+      description: item.description,
+      itemType: item.itemType,
+      isCustomTube: item.isCustomTube,
+      unitType: item.unitType,
+      diameter: item.diameter,
+      lengthMeters: item.lengthMeters ? item.lengthMeters.toFixed(2) : null,
+      currentStock: item.currentStock.toFixed(3),
+      reservedStock: item.reservedStock.toFixed(3),
+      availableStock: available.toFixed(3),
+      minStock: item.minStock.toFixed(3),
+      active: item.active,
+      category: item.category,
+      lotsCount: item._count.lots,
+    };
   });
 
   return {
     canViewCosts: false,
-    products,
+    items,
+    lots,
     categories,
     locations,
-    thirdParties,
-  };
-}
-
-export interface KardexMovementRow {
-  readonly id: string;
-  readonly type: MovementType;
-  readonly quantity: number;
-  readonly previousStock: number;
-  readonly newStock: number;
-  readonly referenceDoc: string | null;
-  readonly notes: string | null;
-  readonly createdAtIso: string;
-  readonly product: {
-    readonly id: string;
-    readonly sku: string;
-    readonly name: string;
-    readonly unitType: UnitType;
-  };
-  readonly location: {
-    readonly id: string;
-    readonly name: string;
-  };
-  readonly thirdParty: {
-    readonly id: string;
-    readonly name: string;
-    readonly type: ThirdPartyType;
-  } | null;
-  readonly user: {
-    readonly id: string;
-    readonly name: string;
-    readonly role: Role;
-  };
-}
-
-export interface KardexPageData {
-  readonly movements: readonly KardexMovementRow[];
-  readonly products: readonly ProductSelectOption[];
-  readonly locations: readonly LocationOption[];
-  readonly thirdParties: readonly ThirdPartyOption[];
-}
-
-export async function getKardexPageData(): Promise<KardexPageData> {
-  const [rawMovements, products, locations, thirdParties] = await Promise.all([
-    prisma.inventoryMovement.findMany({
-      select: {
-        id: true,
-        type: true,
-        quantity: true,
-        previousStock: true,
-        newStock: true,
-        referenceDoc: true,
-        notes: true,
-        createdAt: true,
-        product: {
-          select: {
-            id: true,
-            sku: true,
-            name: true,
-            unitType: true,
-          },
-        },
-        location: {
-          select: { id: true, name: true },
-        },
-        thirdParty: {
-          select: { id: true, name: true, type: true },
-        },
-        user: {
-          select: { id: true, name: true, role: true },
-        },
-      },
-      orderBy: [{ createdAt: "desc" }, { id: "desc" }],
-      take: 250,
-    }),
-    prisma.product.findMany({
-      where: { active: true },
-      select: {
-        id: true,
-        sku: true,
-        name: true,
-        currentStock: true,
-        unitType: true,
-      },
-      orderBy: { sku: "asc" },
-    }),
-    prisma.location.findMany({
-      select: { id: true, name: true },
-      orderBy: { name: "asc" },
-    }),
-    prisma.thirdParty.findMany({
-      select: { id: true, name: true, type: true },
-      orderBy: [{ type: "asc" }, { name: "asc" }],
-    }),
-  ]);
-
-  const movements: KardexMovementRow[] = rawMovements.map((movement) => ({
-    id: movement.id,
-    type: movement.type,
-    quantity: movement.quantity,
-    previousStock: movement.previousStock,
-    newStock: movement.newStock,
-    referenceDoc: movement.referenceDoc,
-    notes: movement.notes,
-    createdAtIso: movement.createdAt.toISOString(),
-    product: movement.product,
-    location: movement.location,
-    thirdParty: movement.thirdParty,
-    user: movement.user,
-  }));
-
-  return {
-    movements,
-    products,
-    locations,
-    thirdParties,
   };
 }

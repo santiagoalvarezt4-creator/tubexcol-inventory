@@ -10,13 +10,18 @@ import {
   SearchX,
   X,
 } from "lucide-react";
+import { BarcodeLabelDialog } from "@/components/brand/barcode-label-dialog";
 import { LotStatusBadge } from "@/components/inventory/lot-status-badge";
 import { TransferLotDialog } from "@/components/inventory/transfer-lot-dialog";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { formatDecimalQuantity } from "@/lib/format";
-import { ITEM_TYPE_LABELS, UNIT_TYPE_SHORT } from "@/lib/inventory/constants";
+import {
+  ITEM_TYPE_LABELS,
+  LOT_STATUS_LABELS,
+  UNIT_TYPE_SHORT,
+} from "@/lib/inventory/constants";
 import type {
   CostAwareInventoryItemRow,
   InventoryLotRow,
@@ -223,6 +228,23 @@ export function BarcodeScannerBox({
                 </p>
               </div>
 
+              <BarcodeLabelDialog
+                triggerLabel="Etiqueta / Barras"
+                triggerSize="sm"
+                label={{
+                  barcodeValue: match.lot.lotBarcode,
+                  title: match.lot.item.name,
+                  sku: match.lot.item.sku,
+                  quantityLabel: `${formatDecimalQuantity(match.lot.quantity, match.lot.item.unitType)} ${UNIT_TYPE_SHORT[match.lot.item.unitType]}`,
+                  statusLabel: LOT_STATUS_LABELS[match.lot.status],
+                  locationLabel: match.lot.location.name,
+                  referenceLabel: match.lot.productionOrder
+                    ? `${match.lot.productionOrder.orderCode} (${match.lot.productionOrder.machineCode})`
+                    : "Recepción MP / Almacén",
+                  dateIso: match.lot.updatedAtIso,
+                }}
+              />
+
               {canTransferLot ? (
                 <TransferLotDialog lot={match.lot} locations={locations} />
               ) : null}
@@ -306,6 +328,19 @@ export function BarcodeScannerBox({
                   {UNIT_TYPE_SHORT[match.item.unitType]}
                 </p>
               </div>
+
+              <BarcodeLabelDialog
+                triggerLabel="Etiqueta / Barras"
+                triggerSize="sm"
+                label={{
+                  barcodeValue: match.item.barcode,
+                  title: match.item.name,
+                  sku: match.item.sku,
+                  quantityLabel: `${formatDecimalQuantity(match.item.availableStock, match.item.unitType)} ${UNIT_TYPE_SHORT[match.item.unitType]} disp.`,
+                  statusLabel: ITEM_TYPE_LABELS[match.item.itemType],
+                  locationLabel: match.item.category.name,
+                }}
+              />
             </div>
           </div>
 

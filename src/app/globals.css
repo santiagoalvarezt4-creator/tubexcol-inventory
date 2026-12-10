@@ -102,3 +102,30 @@
     @apply font-sans;
   }
 }
+
+@media print {
+  @page {
+    margin: 10mm;
+  }
+
+  body.tubexcol-print-label-active * {
+    visibility: hidden;
+  }
+
+  body.tubexcol-print-label-active .tubexcol-printable-label,
+  body.tubexcol-print-label-active .tubexcol-printable-label * {
+    visibility: visible;
+  }
+
+  body.tubexcol-print-label-active .tubexcol-printable-label {
+    position: fixed;
+    top: 0;
+    left: 0;
+    width: 100%;
+    max-width: 105mm;
+    background: #ffffff;
+    box-shadow: none;
+    print-color-adjust: exact;
+    -webkit-print-color-adjust: exact;
+  }
+}

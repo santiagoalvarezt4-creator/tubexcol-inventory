@@ -12,6 +12,7 @@ import {
   Search,
 } from "lucide-react";
 import { toast } from "sonner";
+import { BarcodeLabelDialog } from "@/components/brand/barcode-label-dialog";
 import { BarcodeScannerBox } from "@/components/inventory/barcode-scanner-box";
 import { CreateItemDialog } from "@/components/inventory/create-item-dialog";
 import { LotStatusBadge } from "@/components/inventory/lot-status-badge";
@@ -843,16 +844,30 @@ export function InventoryWorkspace({
                     </TableCell>
 
                     <TableCell className="px-4 py-3 text-right align-top">
-                      {canTransferLot ? (
-                        <TransferLotDialog
-                          lot={lot}
-                          locations={data.locations}
+                      <div className="flex flex-wrap items-center justify-end gap-1.5">
+                        <BarcodeLabelDialog
+                          triggerLabel="Etiqueta / Barras"
+                          triggerSize="xs"
+                          label={{
+                            barcodeValue: lot.lotBarcode,
+                            title: lot.item.name,
+                            sku: lot.item.sku,
+                            quantityLabel: `${formatDecimalQuantity(lot.quantity, lot.item.unitType)} ${UNIT_TYPE_SHORT[lot.item.unitType]}`,
+                            statusLabel: LOT_STATUS_LABELS[lot.status],
+                            locationLabel: lot.location.name,
+                            referenceLabel: lot.productionOrder
+                              ? `${lot.productionOrder.orderCode} (${lot.productionOrder.machineCode})`
+                              : "Recepción MP / Almacén",
+                            dateIso: lot.updatedAtIso,
+                          }}
                         />
-                      ) : (
-                        <span className="text-xs text-slate-400">
-                          Solo consulta
-                        </span>
-                      )}
+                        {canTransferLot ? (
+                          <TransferLotDialog
+                            lot={lot}
+                            locations={data.locations}
+                          />
+                        ) : null}
+                      </div>
                     </TableCell>
                   </TableRow>
                 ))

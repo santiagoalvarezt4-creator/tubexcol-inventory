@@ -1,12 +1,21 @@
 "use client";
 
 import { useActionState, useState, type ReactElement } from "react";
-import { AlertCircle, Info, Loader2, LogIn } from "lucide-react";
+import {
+  AlertCircle,
+  ChevronDown,
+  Eye,
+  EyeOff,
+  Info,
+  KeyRound,
+  Loader2,
+  LogIn,
+} from "lucide-react";
 import { loginAction, type LoginActionState } from "@/actions/auth.actions";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { Separator } from "@/components/ui/separator";
+import { cn } from "@/lib/utils";
 
 interface DemoAccount {
   readonly roleLabel: string;
@@ -69,6 +78,8 @@ export function LoginForm({
   );
   const [email, setEmail] = useState<string>("");
   const [password, setPassword] = useState<string>("");
+  const [showPassword, setShowPassword] = useState<boolean>(false);
+  const [demoExpanded, setDemoExpanded] = useState<boolean>(true);
   const [selectedDemoRole, setSelectedDemoRole] = useState<string | null>(null);
 
   function handleSelectDemoAccount(account: DemoAccount): void {
@@ -106,8 +117,8 @@ export function LoginForm({
 
       <form action={formAction} className="space-y-4" noValidate>
         <div className="space-y-1.5">
-          <Label htmlFor="email" className="text-slate-800">
-            Correo corporativo
+          <Label htmlFor="email" className="text-sm font-medium text-slate-800">
+            Usuario / Correo corporativo
           </Label>
           <Input
             id="email"
@@ -134,26 +145,47 @@ export function LoginForm({
         </div>
 
         <div className="space-y-1.5">
-          <Label htmlFor="password" className="text-slate-800">
+          <Label
+            htmlFor="password"
+            className="text-sm font-medium text-slate-800"
+          >
             Contraseña
           </Label>
-          <Input
-            id="password"
-            name="password"
-            type="password"
-            autoComplete="current-password"
-            required
-            value={password}
-            onChange={(event) => {
-              setPassword(event.target.value);
-              setSelectedDemoRole(null);
-            }}
-            placeholder="••••••••••••"
-            aria-invalid={Boolean(passwordError)}
-            aria-describedby={passwordError ? "password-error" : undefined}
-            disabled={isPending}
-            className="h-10 bg-white"
-          />
+          <div className="relative">
+            <Input
+              id="password"
+              name="password"
+              type={showPassword ? "text" : "password"}
+              autoComplete="current-password"
+              required
+              value={password}
+              onChange={(event) => {
+                setPassword(event.target.value);
+                setSelectedDemoRole(null);
+              }}
+              placeholder="••••••••••••"
+              aria-invalid={Boolean(passwordError)}
+              aria-describedby={passwordError ? "password-error" : undefined}
+              disabled={isPending}
+              className="h-10 bg-white pr-10"
+            />
+            <button
+              type="button"
+              onClick={() => setShowPassword((prev) => !prev)}
+              aria-label={
+                showPassword ? "Ocultar contraseña" : "Mostrar contraseña"
+              }
+              aria-pressed={showPassword}
+              disabled={isPending}
+              className="focus-visible:ring-ring absolute top-1/2 right-2 -translate-y-1/2 cursor-pointer rounded p-1.5 text-slate-500 transition-colors hover:bg-slate-100 hover:text-slate-800 focus-visible:ring-2 focus-visible:outline-none"
+            >
+              {showPassword ? (
+                <EyeOff className="size-4" />
+              ) : (
+                <Eye className="size-4" />
+              )}
+            </button>
+          </div>
           {passwordError ? (
             <p id="password-error" className="text-destructive text-xs">
               {passwordError}
@@ -164,7 +196,7 @@ export function LoginForm({
         <Button
           type="submit"
           disabled={isPending}
-          className="h-10 w-full cursor-pointer rounded-md font-medium"
+          className="h-10 w-full cursor-pointer rounded-md font-semibold"
         >
           {isPending ? (
             <>
@@ -174,56 +206,80 @@ export function LoginForm({
           ) : (
             <>
               <LogIn className="size-4" />
-              Iniciar sesión
+              Ingresar al sistema
             </>
           )}
         </Button>
       </form>
 
-      <Separator />
-
+      {/* Acordeón compacto de Accesos Rápidos de Demostración */}
       <section
-        aria-label="Accesos de demostración"
-        className="rounded-md border border-slate-200 bg-slate-50 p-3.5"
+        aria-label="Accesos rápidos de demostración"
+        className="rounded-md border border-slate-200 bg-slate-50/80"
       >
-        <div className="mb-2.5 flex items-center justify-between gap-2">
-          <h2 className="text-xs font-semibold tracking-wide text-slate-700 uppercase">
-            Accesos de Demostración
-          </h2>
-          <span className="font-mono text-[11px] text-slate-500">
-            Clave: Tubexcol2026*
+        <button
+          type="button"
+          onClick={() => setDemoExpanded((prev) => !prev)}
+          aria-expanded={demoExpanded}
+          aria-controls="demo-accounts-panel"
+          className="flex w-full cursor-pointer items-center justify-between gap-2 px-3.5 py-2.5 text-left"
+        >
+          <span className="inline-flex items-center gap-2 text-xs font-semibold tracking-wide text-slate-700 uppercase">
+            <KeyRound className="text-primary size-3.5" />
+            Accesos Rápidos de Demostración
           </span>
-        </div>
+          <div className="flex items-center gap-2">
+            <span className="font-mono text-[11px] text-slate-500">
+              Tubexcol2026*
+            </span>
+            <ChevronDown
+              className={cn(
+                "size-4 text-slate-500 transition-transform",
+                demoExpanded ? "rotate-180" : "rotate-0"
+              )}
+            />
+          </div>
+        </button>
 
-        <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
-          {DEMO_ACCOUNTS.map((account) => {
-            const isSelected = selectedDemoRole === account.roleLabel;
-            return (
-              <Button
-                key={account.roleLabel}
-                type="button"
-                variant={isSelected ? "default" : "outline"}
-                size="sm"
-                disabled={isPending}
-                onClick={() => handleSelectDemoAccount(account)}
-                className="h-auto cursor-pointer flex-col items-start gap-0.5 rounded-md px-2.5 py-2 text-left"
-              >
-                <span className="text-[11px] font-semibold">
-                  {account.roleLabel}
-                </span>
-                <span
-                  className={
-                    isSelected
-                      ? "text-primary-foreground/85 text-[10px] leading-tight"
-                      : "text-[10px] leading-tight text-slate-500"
-                  }
-                >
-                  {account.area}
-                </span>
-              </Button>
-            );
-          })}
-        </div>
+        {demoExpanded ? (
+          <div
+            id="demo-accounts-panel"
+            className="border-t border-slate-200 px-3.5 pt-3 pb-3.5"
+          >
+            <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+              {DEMO_ACCOUNTS.map((account) => {
+                const isSelected = selectedDemoRole === account.roleLabel;
+                return (
+                  <Button
+                    key={account.roleLabel}
+                    type="button"
+                    variant={isSelected ? "default" : "outline"}
+                    size="sm"
+                    disabled={isPending}
+                    onClick={() => handleSelectDemoAccount(account)}
+                    className={cn(
+                      "h-auto cursor-pointer flex-col items-start gap-0.5 rounded-md px-2.5 py-2 text-left",
+                      !isSelected && "bg-white hover:bg-slate-100"
+                    )}
+                  >
+                    <span className="text-[11px] font-semibold">
+                      {account.roleLabel}
+                    </span>
+                    <span
+                      className={
+                        isSelected
+                          ? "text-primary-foreground/85 text-[10px] leading-tight"
+                          : "text-[10px] leading-tight text-slate-500"
+                      }
+                    >
+                      {account.area}
+                    </span>
+                  </Button>
+                );
+              })}
+            </div>
+          </div>
+        ) : null}
       </section>
     </div>
   );

@@ -13,6 +13,7 @@ import {
 } from "lucide-react";
 import { toast } from "sonner";
 import { startProductionOrderAction } from "@/actions/production.actions";
+import { BarcodeLabelDialog } from "@/components/brand/barcode-label-dialog";
 import { CompleteOrderDialog } from "@/components/production/complete-order-dialog";
 import { CreateOrderDialog } from "@/components/production/create-order-dialog";
 import { MachineStatusCards } from "@/components/production/machine-status-cards";
@@ -33,6 +34,7 @@ import {
   formatDecimalQuantity,
   formatInteger,
 } from "@/lib/format";
+import { LOT_STATUS_LABELS, UNIT_TYPE_SHORT } from "@/lib/inventory/constants";
 import type {
   ProductionOrderRowView,
   ProductionPageData,
@@ -381,26 +383,62 @@ export function ProductionPanel({
 
                     <TableCell className="px-4 py-3.5 align-top">
                       {order.primaryLotBarcode ? (
-                        <div className="flex items-center gap-1.5">
-                          <span className="inline-flex items-center gap-1 rounded-md border border-slate-200 bg-slate-50 px-2 py-0.5 font-mono text-[11px] font-medium text-slate-800">
-                            <Barcode className="text-primary size-3" />
-                            {order.primaryLotBarcode}
-                          </span>
-                          <Button
-                            type="button"
-                            variant="ghost"
-                            size="icon-xs"
-                            onClick={() => {
-                              if (order.primaryLotBarcode) {
-                                void handleCopyBarcode(order.primaryLotBarcode);
-                              }
-                            }}
-                            aria-label={`Copiar código ${order.primaryLotBarcode}`}
-                            className="cursor-pointer text-slate-500 hover:text-slate-900"
-                          >
-                            <Copy className="size-3.5" />
-                          </Button>
-                        </div>
+                        (() => {
+                          const primaryLot =
+                            order.lots.find(
+                              (lot) =>
+                                lot.lotBarcode === order.primaryLotBarcode
+                            ) ?? order.lots[0];
+                          const qtyToPrint =
+                            primaryLot?.quantity ??
+                            (order.status === ProductionOrderStatus.FINALIZADA
+                              ? order.producedQuantity
+                              : order.targetQuantity);
+                          return (
+                            <div className="flex flex-col items-start gap-1.5">
+                              <div className="flex items-center gap-1">
+                                <span className="inline-flex items-center gap-1 rounded-md border border-slate-200 bg-slate-50 px-2 py-0.5 font-mono text-[11px] font-medium text-slate-800">
+                                  <Barcode className="text-primary size-3" />
+                                  {order.primaryLotBarcode}
+                                </span>
+                                <Button
+                                  type="button"
+                                  variant="ghost"
+                                  size="icon-xs"
+                                  onClick={() => {
+                                    if (order.primaryLotBarcode) {
+                                      void handleCopyBarcode(
+                                        order.primaryLotBarcode
+                                      );
+                                    }
+                                  }}
+                                  aria-label={`Copiar código ${order.primaryLotBarcode}`}
+                                  className="cursor-pointer text-slate-500 hover:text-slate-900"
+                                >
+                                  <Copy className="size-3.5" />
+                                </Button>
+                              </div>
+                              <BarcodeLabelDialog
+                                triggerLabel="Etiqueta / Barras"
+                                triggerSize="xs"
+                                label={{
+                                  barcodeValue: order.primaryLotBarcode,
+                                  title: order.item.name,
+                                  sku: order.item.sku,
+                                  quantityLabel: `${formatDecimalQuantity(qtyToPrint, order.item.unitType)} ${UNIT_TYPE_SHORT[order.item.unitType]}`,
+                                  statusLabel: primaryLot
+                                    ? LOT_STATUS_LABELS[primaryLot.status]
+                                    : statusBadge.label,
+                                  locationLabel:
+                                    primaryLot?.locationName ??
+                                    `Máquina ${order.machine.code}`,
+                                  referenceLabel: `${order.orderCode} (${order.machine.code})`,
+                                  dateIso: order.createdAtIso,
+                                }}
+                              />
+                            </div>
+                          );
+                        })()
                       ) : (
                         <span className="text-xs text-slate-400">
                           Se genera al iniciar

@@ -14,6 +14,12 @@ export const COST_VISIBLE_ROLES: readonly Role[] = [
   Role.CONTABILIDAD,
 ];
 
+export const SALE_PRICE_VISIBLE_ROLES: readonly Role[] = [
+  Role.ADMIN,
+  Role.CONTABILIDAD,
+  Role.VENTAS,
+];
+
 export interface RoleMetadata {
   readonly label: string;
   readonly shortLabel: string;
@@ -168,6 +174,10 @@ export function getRoleMetadata(role: Role): RoleMetadata {
 
 export function canRoleViewCosts(role: Role): boolean {
   return COST_VISIBLE_ROLES.includes(role);
+}
+
+export function canRoleViewSalePrices(role: Role): boolean {
+  return SALE_PRICE_VISIBLE_ROLES.includes(role);
 }
 
 export function canRoleAccessPath(role: Role, pathname: string): boolean {

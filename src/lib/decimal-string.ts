@@ -117,3 +117,31 @@ export function compareDecimalStrings(
   }
   return 0;
 }
+
+/**
+ * Divide dos cadenas decimales exactas con redondeo HALF_UP a `outputScale` decimales
+ * usando exclusivamente `BigInt` (sin conversión a `number`).
+ */
+export function divideDecimalStrings(
+  numerator: string,
+  denominator: string,
+  inputScale: number,
+  outputScale: number
+): string | null {
+  const num = parseDecimalToScaled(numerator, inputScale);
+  const den = parseDecimalToScaled(denominator, inputScale);
+  if (num === null || den === null || den === BigInt(0)) {
+    return null;
+  }
+
+  const isNegative =
+    (num < BigInt(0) && den > BigInt(0)) ||
+    (num > BigInt(0) && den < BigInt(0));
+  const absNum = num < BigInt(0) ? -num : num;
+  const absDen = den < BigInt(0) ? -den : den;
+
+  const scaledNum = absNum * pow10(outputScale);
+  const quotient = (scaledNum + absDen / BigInt(2)) / absDen;
+
+  return formatScaledToDecimal(isNegative ? -quotient : quotient, outputScale);
+}

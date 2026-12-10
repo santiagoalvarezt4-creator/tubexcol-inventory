@@ -1,0 +1,182 @@
+import type { ReactElement } from "react";
+import { Barcode, Calendar, CheckCircle2, Factory } from "lucide-react";
+import { Badge } from "@/components/ui/badge";
+import { UnitType } from "@/generated/prisma/enums";
+import { parseDecimalToScaled } from "@/lib/decimal-string";
+import { formatColombiaDateTime, formatDecimalQuantity } from "@/lib/format";
+import type { MachineStatusCardView } from "@/lib/queries/production.queries";
+
+const UNIT_SHORT: Readonly<Record<UnitType, string>> = {
+  [UnitType.KG]: "Kg",
+  [UnitType.UNIDAD]: "tubos",
+  [UnitType.METRO_LINEAL]: "m",
+  [UnitType.PIEZA]: "pzas",
+  [UnitType.GALON]: "gal",
+};
+
+function computeProgressPercent(produced: string, target: string): number {
+  const prodScaled = parseDecimalToScaled(produced, 3);
+  const targScaled = parseDecimalToScaled(target, 3);
+  if (!prodScaled || !targScaled || targScaled <= BigInt(0)) {
+    return 0;
+  }
+  const pct = (prodScaled * BigInt(100)) / targScaled;
+  if (pct <= BigInt(0)) {
+    return 0;
+  }
+  if (pct >= BigInt(100)) {
+    return 100;
+  }
+  return Number(pct);
+}
+
+export interface MachineStatusCardsProps {
+  readonly machines: readonly MachineStatusCardView[];
+}
+
+export function MachineStatusCards({
+  machines,
+}: MachineStatusCardsProps): ReactElement {
+  return (
+    <section
+      aria-label="Estado en vivo de máquinas extrusoras"
+      className="grid gap-4 lg:grid-cols-2"
+    >
+      {machines.map((machine) => {
+        const active = machine.activeOrder;
+        const progressPercent = active
+          ? computeProgressPercent(
+              active.producedQuantity,
+              active.targetQuantity
+            )
+          : 0;
+
+        return (
+          <div
+            key={machine.id}
+            className={
+              active
+                ? "border-primary/40 flex flex-col justify-between rounded-md border bg-white p-4"
+                : "flex flex-col justify-between rounded-md border border-slate-200 bg-white p-4"
+            }
+          >
+            <div className="flex items-start justify-between gap-3">
+              <div className="flex items-center gap-3">
+                <div
+                  className={
+                    active
+                      ? "bg-primary text-primary-foreground flex size-10 shrink-0 items-center justify-center rounded-md"
+                      : "flex size-10 shrink-0 items-center justify-center rounded-md bg-slate-100 text-slate-600"
+                  }
+                >
+                  <Factory className="size-5" />
+                </div>
+                <div>
+                  <p className="font-mono text-xs font-bold tracking-wide text-slate-500">
+                    {machine.code}
+                  </p>
+                  <h2 className="text-base font-semibold text-slate-900">
+                    {machine.name}
+                  </h2>
+                </div>
+              </div>
+
+              {active ? (
+                <Badge
+                  variant="outline"
+                  className="border-primary bg-primary text-primary-foreground rounded-md px-3 py-1 text-xs font-bold tracking-wide uppercase"
+                >
+                  Produciendo
+                </Badge>
+              ) : (
+                <Badge
+                  variant="outline"
+                  className="rounded-md border-emerald-200 bg-emerald-50 px-3 py-1 text-xs font-bold tracking-wide text-emerald-800 uppercase"
+                >
+                  <CheckCircle2 className="size-3.5" />
+                  Libre
+                </Badge>
+              )}
+            </div>
+
+            {active ? (
+              <div className="mt-4 space-y-3 rounded-md border border-slate-200 bg-slate-50 p-3.5">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <p className="font-mono text-xs font-bold text-slate-900">
+                      {active.orderCode} · {active.itemSku}
+                    </p>
+                    <p className="text-sm font-semibold text-slate-900">
+                      {active.itemName}
+                    </p>
+                    <p className="text-xs text-slate-600">
+                      Receta:{" "}
+                      <span className="font-mono font-medium">
+                        {active.recipeCode}
+                      </span>{" "}
+                      — {active.recipeName}
+                    </p>
+                  </div>
+
+                  {active.lotBarcode ? (
+                    <div className="inline-flex items-center gap-1.5 rounded-md border border-slate-200 bg-white px-2.5 py-1 font-mono text-xs font-medium text-slate-800">
+                      <Barcode className="text-primary size-3.5" />
+                      {active.lotBarcode}
+                    </div>
+                  ) : null}
+                </div>
+
+                <div className="space-y-1.5">
+                  <div className="flex items-center justify-between text-xs">
+                    <span className="font-medium text-slate-700">
+                      Avance del turno
+                    </span>
+                    <span className="font-semibold text-slate-900 tabular-nums">
+                      {formatDecimalQuantity(
+                        active.producedQuantity,
+                        active.unitType
+                      )}{" "}
+                      /{" "}
+                      {formatDecimalQuantity(
+                        active.targetQuantity,
+                        active.unitType
+                      )}{" "}
+                      {UNIT_SHORT[active.unitType]} ({progressPercent}%)
+                    </span>
+                  </div>
+                  <div className="h-2 w-full overflow-hidden rounded-sm bg-slate-200">
+                    <div
+                      className="bg-primary h-full transition-all"
+                      style={{ width: `${progressPercent}%` }}
+                    />
+                  </div>
+                </div>
+
+                <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-600">
+                  <span>Operador: {active.operatorName}</span>
+                  {active.commitmentDateIso ? (
+                    <span className="inline-flex items-center gap-1 tabular-nums">
+                      <Calendar className="size-3 text-slate-400" />
+                      Compromiso:{" "}
+                      {formatColombiaDateTime(active.commitmentDateIso)}
+                    </span>
+                  ) : null}
+                </div>
+              </div>
+            ) : (
+              <div className="mt-4 rounded-md border border-dashed border-slate-200 bg-slate-50 px-4 py-5 text-center">
+                <p className="text-sm font-medium text-slate-700">
+                  Extrusora disponible para iniciar nueva corrida
+                </p>
+                <p className="mt-0.5 text-xs text-slate-500">
+                  Asigna una orden programada y pulsa &ldquo;Iniciar en
+                  Máquina&rdquo;.
+                </p>
+              </div>
+            )}
+          </div>
+        );
+      })}
+    </section>
+  );
+}

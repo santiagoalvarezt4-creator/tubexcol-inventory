@@ -7,14 +7,7 @@ import {
   type ReactElement,
 } from "react";
 import { useRouter } from "next/navigation";
-import {
-  AlertCircle,
-  CheckCircle2,
-  Loader2,
-  Scale,
-  ShieldCheck,
-  XCircle,
-} from "lucide-react";
+import { AlertCircle, Loader2, Scale, ShieldCheck } from "lucide-react";
 import { toast } from "sonner";
 import {
   advanceReceiptStepAction,
@@ -75,16 +68,20 @@ export function ReceiptRowActions({
 }: ReceiptRowActionsProps): ReactElement {
   const canConfirmLogistics =
     receipt.status === ReceiptStatus.PENDIENTE_LOGISTICA &&
-    (userRole === Role.LOGISTICA || userRole === Role.ADMIN);
+    userRole === Role.LOGISTICA;
+
+  const canRejectPhysicalLoad =
+    receipt.status === ReceiptStatus.PENDIENTE_CONTABILIDAD &&
+    userRole === Role.LOGISTICA;
 
   const canApproveAccounting =
     receipt.status === ReceiptStatus.PENDIENTE_CONTABILIDAD &&
-    (userRole === Role.CONTABILIDAD || userRole === Role.ADMIN);
+    userRole === Role.CONTABILIDAD;
 
   if (receipt.status === ReceiptStatus.APROBADO_ALMACEN) {
     return (
-      <span className="inline-flex items-center gap-1 text-xs font-medium text-emerald-700">
-        <CheckCircle2 className="size-3.5" />
+      <span className="inline-flex items-center gap-1.5 text-xs font-medium text-slate-700">
+        <span className="size-1.5 rounded-full bg-emerald-500" />
         En almacén
       </span>
     );
@@ -92,8 +89,8 @@ export function ReceiptRowActions({
 
   if (receipt.status === ReceiptStatus.RECHAZADO) {
     return (
-      <span className="inline-flex items-center gap-1 text-xs font-medium text-red-700">
-        <XCircle className="size-3.5" />
+      <span className="inline-flex items-center gap-1.5 text-xs font-medium text-slate-700">
+        <span className="size-1.5 rounded-full bg-red-500" />
         Cerrado
       </span>
     );
@@ -112,6 +109,13 @@ export function ReceiptRowActions({
     return (
       <div className="flex flex-wrap items-center justify-end gap-1.5">
         <ApproveAccountingDialog receipt={receipt} locations={locations} />
+      </div>
+    );
+  }
+
+  if (canRejectPhysicalLoad) {
+    return (
+      <div className="flex flex-wrap items-center justify-end gap-1.5">
         <RejectReceiptDialog receipt={receipt} />
       </div>
     );
@@ -120,8 +124,8 @@ export function ReceiptRowActions({
   return (
     <span className="text-xs text-slate-500">
       {receipt.status === ReceiptStatus.PENDIENTE_LOGISTICA
-        ? "Esperando a Logística"
-        : "Esperando a Contabilidad"}
+        ? "En revisión báscula"
+        : "En validación contable"}
     </span>
   );
 }

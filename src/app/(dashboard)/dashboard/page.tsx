@@ -1,31 +1,12 @@
 import { Suspense, type ReactElement } from "react";
 import Link from "next/link";
 import { redirect } from "next/navigation";
-import {
-  AlertTriangle,
-  ArrowRight,
-  Boxes,
-  CalendarClock,
-  CheckCircle2,
-  CircleDollarSign,
-  Factory,
-  Lock,
-  Package,
-  Plus,
-  Scale,
-  ShoppingCart,
-} from "lucide-react";
+import { ArrowRight } from "lucide-react";
+import { PipeThumbnail } from "@/components/brand/pipe-thumbnail";
 import { StockStatusBadge } from "@/components/inventory/stock-status-badge";
 import { MovementTypeBadge } from "@/components/kardex/movement-type-badge";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle,
-} from "@/components/ui/card";
 import {
   Table,
   TableBody,
@@ -34,109 +15,116 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
-import { MovementType, Role } from "@/generated/prisma/enums";
-import { canRoleAccessPath } from "@/lib/auth/roles";
+import {
+  ProductionOrderStatus,
+  ReceiptStatus,
+  Role,
+} from "@/generated/prisma/enums";
+import { getRoleMetadata } from "@/lib/auth/roles";
 import { getCurrentUser } from "@/lib/auth/session";
-import { compareDecimalStrings } from "@/lib/decimal-string";
 import {
   formatColombiaDateTime,
   formatCop,
   formatDecimalQuantity,
   formatInteger,
 } from "@/lib/format";
-import { ITEM_TYPE_LABELS, UNIT_TYPE_SHORT } from "@/lib/inventory/constants";
-import { getDashboardPageData } from "@/lib/queries/dashboard.queries";
+import { UNIT_TYPE_SHORT } from "@/lib/inventory/constants";
+import {
+  getDashboardPageData,
+  type DashboardPageData,
+} from "@/lib/queries/dashboard.queries";
+import {
+  getProductionPageData,
+  type ProductionOrderRowView,
+} from "@/lib/queries/production.queries";
+import {
+  getRawMaterialPageData,
+  type CostAwareReceiptRow,
+  type StandardReceiptRow,
+} from "@/lib/queries/raw-material.queries";
 
-interface QuickActionLink {
+interface PrimaryActionConfig {
   readonly label: string;
   readonly href: string;
-  readonly primary?: boolean;
 }
 
-function getQuickActionsForRole(role: Role): readonly QuickActionLink[] {
-  switch (role) {
-    case Role.LOGISTICA:
-      return [
-        {
-          label: "+ Recibir Materia Prima",
-          href: "/dashboard/materia-prima",
-          primary: true,
-        },
-        {
-          label: "Ver Despachos",
-          href: "/dashboard/ventas",
-        },
-      ];
-    case Role.CONTABILIDAD:
-      return [
-        {
-          label: "Validar Compras MP",
-          href: "/dashboard/materia-prima",
-          primary: true,
-        },
-        {
-          label: "Costeo de Recetas",
-          href: "/dashboard/recetas",
-        },
-      ];
-    case Role.PRODUCCION:
-      return [
-        {
-          label: "Nueva Orden de Producción",
-          href: "/dashboard/produccion",
-          primary: true,
-        },
-        {
-          label: "Ver Recetas",
-          href: "/dashboard/recetas",
-        },
-      ];
-    case Role.BODEGUERO:
-      return [
-        {
-          label: "Consultar Inventario / Lotes",
-          href: "/dashboard/inventario",
-          primary: true,
-        },
-        {
-          label: "Ver Despachos",
-          href: "/dashboard/ventas",
-        },
-      ];
-    case Role.VENTAS:
-      return [
-        {
-          label: "+ Nueva Venta",
-          href: "/dashboard/ventas",
-          primary: true,
-        },
-        {
-          label: "Apartar Reserva",
-          href: "/dashboard/reservas",
-        },
-      ];
-    case Role.ADMIN:
-      return [
-        {
-          label: "Materia Prima",
-          href: "/dashboard/materia-prima",
-          primary: true,
-        },
-        {
-          label: "Producción",
-          href: "/dashboard/produccion",
-        },
-        {
-          label: "Inventario",
-          href: "/dashboard/inventario",
-        },
-        {
-          label: "Ventas",
-          href: "/dashboard/ventas",
-        },
-      ];
-  }
+interface MetricCardItem {
+  readonly label: string;
+  readonly value: string;
+  readonly tone?: "default" | "alert" | "primary";
 }
+
+const PRIMARY_ACTION_BY_ROLE: Readonly<Record<Role, PrimaryActionConfig>> = {
+  [Role.ADMIN]: {
+    label: "Auditoría Kardex",
+    href: "/dashboard/kardex",
+  },
+  [Role.PRODUCCION]: {
+    label: "Programar Orden OP",
+    href: "/dashboard/produccion",
+  },
+  [Role.LOGISTICA]: {
+    label: "+ Recibir Materia Prima",
+    href: "/dashboard/materia-prima",
+  },
+  [Role.CONTABILIDAD]: {
+    label: "Validar Facturas MP",
+    href: "/dashboard/materia-prima",
+  },
+  [Role.BODEGUERO]: {
+    label: "Gestionar Lotes",
+    href: "/dashboard/inventario",
+  },
+  [Role.VENTAS]: {
+    label: "+ Nueva Venta",
+    href: "/dashboard/ventas",
+  },
+};
+
+const RECEIPT_STATUS_DOTS: Readonly<
+  Record<ReceiptStatus, { readonly label: string; readonly dotClass: string }>
+> = {
+  [ReceiptStatus.PENDIENTE_LOGISTICA]: {
+    label: "Pend. Báscula",
+    dotClass: "bg-amber-500",
+  },
+  [ReceiptStatus.PENDIENTE_CONTABILIDAD]: {
+    label: "Pend. Contabilidad",
+    dotClass: "bg-sky-500",
+  },
+  [ReceiptStatus.APROBADO_ALMACEN]: {
+    label: "En Almacén",
+    dotClass: "bg-emerald-500",
+  },
+  [ReceiptStatus.RECHAZADO]: {
+    label: "Rechazado",
+    dotClass: "bg-red-500",
+  },
+};
+
+const ORDER_STATUS_DOTS: Readonly<
+  Record<
+    ProductionOrderStatus,
+    { readonly label: string; readonly dotClass: string }
+  >
+> = {
+  [ProductionOrderStatus.EN_PROCESO]: {
+    label: "En Curso",
+    dotClass: "bg-primary",
+  },
+  [ProductionOrderStatus.PROGRAMADA]: {
+    label: "Programada",
+    dotClass: "bg-amber-500",
+  },
+  [ProductionOrderStatus.FINALIZADA]: {
+    label: "Finalizada",
+    dotClass: "bg-emerald-500",
+  },
+  [ProductionOrderStatus.CANCELADA]: {
+    label: "Cancelada",
+    dotClass: "bg-slate-400",
+  },
+};
 
 function formatShortDate(iso: string): string {
   return new Intl.DateTimeFormat("es-CO", {
@@ -147,23 +135,174 @@ function formatShortDate(iso: string): string {
   }).format(new Date(iso));
 }
 
-function getMovementDeltaStyle(
-  type: MovementType,
-  previousStock: string,
-  newStock: string
-): { readonly prefix: string; readonly className: string } {
-  const cmp = compareDecimalStrings(newStock, previousStock, 3);
-  if (
-    type === MovementType.RESERVA_BLOQUEADA ||
-    type === MovementType.LIBERACION_RESERVA ||
-    cmp === 0
-  ) {
-    return { prefix: "", className: "text-slate-700" };
+function buildMetricsForRole(
+  role: Role,
+  data: DashboardPageData
+): readonly [MetricCardItem, MetricCardItem, MetricCardItem] {
+  if (role === Role.ADMIN && data.canViewCosts) {
+    return [
+      {
+        label: "Valor Inventario COP",
+        value: formatCop(data.totalValuationCop),
+        tone: "primary",
+      },
+      {
+        label: "Tubos Disponibles",
+        value: `${formatDecimalQuantity(data.finishedAvailableTotal)} Ud`,
+      },
+      {
+        label: "Alertas Stock Bajo",
+        value: formatInteger(data.lowStockCount),
+        tone: data.lowStockCount > 0 ? "alert" : "default",
+      },
+    ];
   }
-  if (cmp > 0) {
-    return { prefix: "+", className: "text-emerald-700" };
+
+  if (role === Role.CONTABILIDAD && data.canViewCosts) {
+    return [
+      {
+        label: "Valor Inventario COP",
+        value: formatCop(data.totalValuationCop),
+        tone: "primary",
+      },
+      {
+        label: "Facturas por Validar",
+        value: formatInteger(data.pendingAccountingReceiptsCount),
+        tone: data.pendingAccountingReceiptsCount > 0 ? "alert" : "default",
+      },
+      {
+        label: "Materia Prima",
+        value: `${formatDecimalQuantity(data.rawMaterialKgTotal)} Kg`,
+      },
+    ];
   }
-  return { prefix: "-", className: "text-red-700" };
+
+  if (role === Role.LOGISTICA) {
+    return [
+      {
+        label: "Pendientes Báscula",
+        value: formatInteger(data.pendingLogisticsReceiptsCount),
+        tone: data.pendingLogisticsReceiptsCount > 0 ? "alert" : "default",
+      },
+      {
+        label: "Materia Prima",
+        value: `${formatDecimalQuantity(data.rawMaterialKgTotal)} Kg`,
+      },
+      {
+        label: "Tubos Disponibles",
+        value: `${formatDecimalQuantity(data.finishedAvailableTotal)} Ud`,
+      },
+    ];
+  }
+
+  if (role === Role.PRODUCCION) {
+    return [
+      {
+        label: "En Máquina",
+        value: formatInteger(data.activeProductionOrdersCount),
+      },
+      {
+        label: "Programadas",
+        value: formatInteger(data.scheduledProductionOrdersCount),
+      },
+      {
+        label: "Materia Prima",
+        value: `${formatDecimalQuantity(data.rawMaterialKgTotal)} Kg`,
+      },
+    ];
+  }
+
+  if (role === Role.BODEGUERO) {
+    return [
+      {
+        label: "Tubos Disponibles",
+        value: `${formatDecimalQuantity(data.finishedAvailableTotal)} Ud`,
+      },
+      {
+        label: "Alertas Stock Bajo",
+        value: formatInteger(data.lowStockCount),
+        tone: data.lowStockCount > 0 ? "alert" : "default",
+      },
+      {
+        label: "Reservas Bloqueadas",
+        value: formatInteger(data.activeReservationsCount),
+      },
+    ];
+  }
+
+  // VENTAS
+  return [
+    {
+      label: "Tubos Disponibles",
+      value: `${formatDecimalQuantity(data.finishedAvailableTotal)} Ud`,
+    },
+    {
+      label: "Reservas Activas",
+      value: formatInteger(data.activeReservationsCount),
+    },
+    {
+      label: "Entregas Próximas",
+      value: formatInteger(data.upcomingCommitments.length),
+    },
+  ];
+}
+
+function prioritizeReceiptsForRole(
+  role: Role,
+  receipts: readonly (StandardReceiptRow | CostAwareReceiptRow)[]
+): readonly (StandardReceiptRow | CostAwareReceiptRow)[] {
+  const priorityStatus =
+    role === Role.CONTABILIDAD
+      ? ReceiptStatus.PENDIENTE_CONTABILIDAD
+      : ReceiptStatus.PENDIENTE_LOGISTICA;
+
+  return [...receipts]
+    .sort((a, b) => {
+      const aMatch = a.status === priorityStatus ? 0 : 1;
+      const bMatch = b.status === priorityStatus ? 0 : 1;
+      if (aMatch !== bMatch) {
+        return aMatch - bMatch;
+      }
+      return b.createdAtIso.localeCompare(a.createdAtIso);
+    })
+    .slice(0, 5);
+}
+
+function prioritizeOrdersForProduction(
+  orders: readonly ProductionOrderRowView[]
+): readonly ProductionOrderRowView[] {
+  const activeOrScheduled = orders.filter(
+    (order) =>
+      order.status === ProductionOrderStatus.EN_PROCESO ||
+      order.status === ProductionOrderStatus.PROGRAMADA
+  );
+  const source = activeOrScheduled.length > 0 ? activeOrScheduled : orders;
+  return source.slice(0, 5);
+}
+
+function TrayHeader({
+  title,
+  href,
+  linkLabel,
+}: {
+  readonly title: string;
+  readonly href: string;
+  readonly linkLabel: string;
+}): ReactElement {
+  return (
+    <div className="flex items-center justify-between border-b border-slate-200 px-6 py-4">
+      <h2 className="text-xs font-semibold tracking-wider text-slate-500 uppercase">
+        {title}
+      </h2>
+      <Link
+        href={href}
+        className="inline-flex items-center gap-1 text-xs font-semibold text-slate-700 transition-colors hover:text-slate-950"
+      >
+        <span>{linkLabel}</span>
+        <ArrowRight className="size-3.5" />
+      </Link>
+    </div>
+  );
 }
 
 async function DashboardOperationalContent(): Promise<ReactElement> {
@@ -173,545 +312,405 @@ async function DashboardOperationalContent(): Promise<ReactElement> {
     redirect("/login?expired=1");
   }
 
-  const data = await getDashboardPageData(user.role);
-  const quickActions = getQuickActionsForRole(user.role);
-  const pendingReceiptsTotal =
-    data.pendingLogisticsReceiptsCount + data.pendingAccountingReceiptsCount;
-  const canOpenKardex = canRoleAccessPath(user.role, "/dashboard/kardex");
+  const isReceiptRole =
+    user.role === Role.LOGISTICA || user.role === Role.CONTABILIDAD;
+  const isProductionRole = user.role === Role.PRODUCCION;
+
+  const [data, rawMaterialData, productionData] = await Promise.all([
+    getDashboardPageData(user.role),
+    isReceiptRole ? getRawMaterialPageData(user.role) : Promise.resolve(null),
+    isProductionRole ? getProductionPageData() : Promise.resolve(null),
+  ]);
+
+  const roleMeta = getRoleMetadata(user.role);
+  const primaryAction = PRIMARY_ACTION_BY_ROLE[user.role];
+  const metrics = buildMetricsForRole(user.role, data);
+
+  const receiptsTray = rawMaterialData
+    ? prioritizeReceiptsForRole(user.role, rawMaterialData.receipts)
+    : [];
+  const ordersTray = productionData
+    ? prioritizeOrdersForProduction(productionData.orders)
+    : [];
+  const alertsTray = data.alertItems.slice(0, 5);
+  const commitmentsTray = data.upcomingCommitments.slice(0, 5);
+  const movementsTray = data.recentMovements.slice(0, 5);
 
   return (
-    <div className="mx-auto max-w-7xl space-y-6">
-      <header className="flex flex-col justify-between gap-4 border-b border-slate-200 pb-5 lg:flex-row lg:items-center">
-        <div>
-          <h1 className="text-2xl font-semibold tracking-tight text-slate-900">
-            Panel General de Planta Tubexcol
-          </h1>
-          <p className="mt-1 text-sm text-slate-600">
-            Hola,{" "}
-            <span className="font-medium text-slate-900">{user.name}</span>.
-            Resumen operativo de tubería disponible, materia prima, extrusión y
-            compromisos de entrega.
+    <div className="mx-auto max-w-6xl space-y-8">
+      {/* Zona 1: Cabecera despejada + 1 botón primario */}
+      <header className="flex flex-col justify-between gap-4 border-b border-slate-200 pb-6 sm:flex-row sm:items-end">
+        <div className="space-y-1">
+          <p className="text-xs font-semibold tracking-wider text-slate-500 uppercase">
+            {roleMeta.label}
           </p>
+          <h1 className="text-2xl font-semibold tracking-tight text-slate-900">
+            Hola, {user.name}
+          </h1>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2.5">
-          {quickActions.map((action) => (
-            <Button
-              key={action.href + action.label}
-              asChild
-              variant={action.primary ? "default" : "outline"}
-              className={
-                action.primary
-                  ? "h-10 rounded-md px-4 text-sm font-semibold"
-                  : "h-10 rounded-md border-slate-300 bg-white px-4 text-sm font-medium text-slate-800 hover:bg-slate-100"
-              }
-            >
-              <Link href={action.href}>
-                {action.primary && !action.label.startsWith("+") ? (
-                  <Plus className="mr-1.5 h-4 w-4" />
-                ) : null}
-                {action.label}
-              </Link>
-            </Button>
-          ))}
-        </div>
+        <Button
+          asChild
+          className="h-10 rounded-md px-5 text-xs font-semibold tracking-wider uppercase"
+        >
+          <Link href={primaryAction.href}>{primaryAction.label}</Link>
+        </Button>
       </header>
 
-      {/* Tarjetas resumen operativas */}
+      {/* Zona 2: 3 métricas protagonistas sin texto de relleno */}
       <section
-        aria-label="Indicadores principales de planta"
-        className={
-          data.canViewCosts
-            ? "grid gap-4 sm:grid-cols-2 xl:grid-cols-4"
-            : "grid gap-4 sm:grid-cols-3"
-        }
+        aria-label="Indicadores principales"
+        className="grid grid-cols-1 gap-6 md:grid-cols-3"
       >
-        <Card className="rounded-md border border-slate-200 bg-white py-4 shadow-none ring-0">
-          <CardHeader className="flex flex-row items-center justify-between px-4 pb-1">
-            <CardDescription className="text-xs font-semibold tracking-wide text-slate-500 uppercase">
-              Tubos Terminados Disponibles
-            </CardDescription>
-            <Package className="text-primary size-4" />
-          </CardHeader>
-          <CardContent className="px-4 pt-1">
-            <p className="text-3xl font-bold tracking-tight text-slate-900 tabular-nums">
-              {formatDecimalQuantity(data.finishedAvailableTotal)}{" "}
-              <span className="text-sm font-medium text-slate-500">Ud</span>
+        {metrics.map((metric) => (
+          <div
+            key={metric.label}
+            className="rounded-md border border-slate-200 bg-white p-6"
+          >
+            <p className="text-xs font-semibold tracking-wider text-slate-500 uppercase">
+              {metric.label}
             </p>
-            <div className="mt-2 flex flex-wrap items-center justify-between gap-2 text-xs">
-              <span className="text-slate-500">
-                Libre sin reservas (
-                {formatInteger(data.finishedReferencesCount)} ref.)
-              </span>
-              {data.lowStockCount > 0 ? (
-                <Link
-                  href="/dashboard/inventario?estado=ALERTS"
-                  className="inline-flex items-center gap-1 font-semibold text-amber-700 hover:underline"
-                >
-                  <AlertTriangle className="size-3.5" />
-                  {formatInteger(data.lowStockCount)} stock bajo
-                </Link>
-              ) : (
-                <span className="font-medium text-emerald-700">
-                  Sin stock bajo
-                </span>
-              )}
-            </div>
-          </CardContent>
-        </Card>
-
-        <Card
-          className={
-            pendingReceiptsTotal > 0
-              ? "rounded-md border border-amber-300 bg-white py-4 shadow-none ring-0"
-              : "rounded-md border border-slate-200 bg-white py-4 shadow-none ring-0"
-          }
-        >
-          <CardHeader className="flex flex-row items-center justify-between px-4 pb-1">
-            <CardDescription className="text-xs font-semibold tracking-wide text-slate-500 uppercase">
-              Materia Prima en Almacén
-            </CardDescription>
-            <Scale className="text-primary size-4" />
-          </CardHeader>
-          <CardContent className="px-4 pt-1">
-            <p className="text-3xl font-bold tracking-tight text-slate-900 tabular-nums">
-              {formatDecimalQuantity(data.rawMaterialKgTotal)}{" "}
-              <span className="text-sm font-medium text-slate-500">Kg</span>
+            <p
+              className={
+                metric.tone === "alert"
+                  ? "mt-3 text-3xl font-bold tracking-tight text-amber-700 tabular-nums"
+                  : metric.tone === "primary"
+                    ? "text-primary mt-3 text-3xl font-bold tracking-tight tabular-nums"
+                    : "mt-3 text-3xl font-bold tracking-tight text-slate-900 tabular-nums"
+              }
+            >
+              {metric.value}
             </p>
-            <div className="mt-2 flex flex-wrap items-center justify-between gap-2 text-xs">
-              <span
-                className={
-                  pendingReceiptsTotal > 0
-                    ? "font-medium text-amber-800"
-                    : "text-slate-500"
-                }
-              >
-                {pendingReceiptsTotal > 0
-                  ? `${formatInteger(pendingReceiptsTotal)} pend. (${data.pendingLogisticsReceiptsCount} Log. / ${data.pendingAccountingReceiptsCount} Cont.)`
-                  : "Sin recepciones pendientes"}
-              </span>
-              {canRoleAccessPath(user.role, "/dashboard/materia-prima") ? (
-                <Link
-                  href="/dashboard/materia-prima"
-                  className="text-primary hover:text-primary-hover inline-flex items-center gap-1 font-medium"
-                >
-                  Revisar
-                  <ArrowRight className="size-3" />
-                </Link>
-              ) : null}
-            </div>
-          </CardContent>
-        </Card>
-
-        <Card className="rounded-md border border-slate-200 bg-white py-4 shadow-none ring-0">
-          <CardHeader className="flex flex-row items-center justify-between px-4 pb-1">
-            <CardDescription className="text-xs font-semibold tracking-wide text-slate-500 uppercase">
-              Producción y Reservas
-            </CardDescription>
-            <Factory className="text-primary size-4" />
-          </CardHeader>
-          <CardContent className="px-4 pt-1">
-            <div className="grid grid-cols-2 gap-3">
-              <div>
-                <p className="text-2xl font-bold tracking-tight text-slate-900 tabular-nums">
-                  {formatInteger(data.activeProductionOrdersCount)}
-                </p>
-                <p className="text-xs text-slate-500">
-                  En máquina (
-                  {formatInteger(data.scheduledProductionOrdersCount)} prog.)
-                </p>
-              </div>
-              <div className="border-l border-slate-200 pl-3">
-                <p className="text-2xl font-bold tracking-tight text-amber-800 tabular-nums">
-                  {formatInteger(data.activeReservationsCount)}
-                </p>
-                <p className="flex items-center gap-1 text-xs text-slate-500">
-                  <Lock className="size-3 text-amber-600" />
-                  {formatDecimalQuantity(data.totalReservedUnits)} bloq.
-                </p>
-              </div>
-            </div>
-          </CardContent>
-        </Card>
-
-        {data.canViewCosts ? (
-          <Card className="rounded-md border border-slate-200 bg-white py-4 shadow-none ring-0">
-            <CardHeader className="flex flex-row items-center justify-between px-4 pb-1">
-              <CardDescription className="text-xs font-semibold tracking-wide text-slate-500 uppercase">
-                Valor Total del Inventario
-              </CardDescription>
-              <CircleDollarSign className="text-primary size-4" />
-            </CardHeader>
-            <CardContent className="px-4 pt-1">
-              <p className="text-primary text-2xl font-bold tracking-tight tabular-nums sm:text-3xl">
-                {formatCop(data.totalValuationCop)}
-              </p>
-              <p className="mt-2 text-xs text-slate-500">
-                Stock físico valorizado en COP (
-                {formatInteger(data.movementsTodayCount)} mov. hoy)
-              </p>
-            </CardContent>
-          </Card>
-        ) : null}
+          </div>
+        ))}
       </section>
 
-      {/* Dos bloques superiores: Alertas de Reposición + Pedidos con Fecha Compromiso */}
-      <section className="grid gap-5 xl:grid-cols-12">
-        <Card className="rounded-md border border-slate-200 bg-white py-0 shadow-none ring-0 xl:col-span-6">
-          <CardHeader className="flex flex-row items-center justify-between border-b border-slate-200 px-5 py-4">
-            <div>
-              <CardTitle className="flex items-center gap-2 text-base font-semibold text-slate-900">
-                <Boxes className="size-4 text-amber-600" />
-                Alertas de Reposición
-              </CardTitle>
-              <CardDescription className="mt-0.5 text-xs text-slate-600">
-                Materias primas (Kg) y tubos por debajo de su stock mínimo.
-              </CardDescription>
-            </div>
-            <Link
-              href="/dashboard/inventario?estado=ALERTS"
-              className="text-primary hover:text-primary-hover shrink-0 text-xs font-medium"
-            >
-              Ver todas
-            </Link>
-          </CardHeader>
-
-          <CardContent className="p-0">
-            {data.alertItems.length === 0 ? (
-              <div className="flex flex-col items-center justify-center gap-2 px-5 py-10 text-center">
-                <CheckCircle2 className="size-6 text-emerald-600" />
-                <p className="text-sm font-medium text-slate-800">
-                  Sin alertas de reposición
-                </p>
-                <p className="text-xs text-slate-500">
-                  Todos los ítems activos están por encima de su stock mínimo.
-                </p>
-              </div>
+      {/* Zona 3: 1 única bandeja de trabajo del día (máximo 5 filas) */}
+      <section
+        aria-label="Bandeja operativa del día"
+        className="rounded-md border border-slate-200 bg-white"
+      >
+        {isReceiptRole ? (
+          <>
+            <TrayHeader
+              title="Recepciones de Materia Prima"
+              href="/dashboard/materia-prima"
+              linkLabel="Ver recepciones"
+            />
+            {receiptsTray.length === 0 ? (
+              <p className="px-6 py-10 text-center text-sm text-slate-500">
+                Sin recepciones registradas.
+              </p>
             ) : (
-              <ul className="divide-y divide-slate-200">
-                {data.alertItems.map((item) => {
-                  const unitShort = UNIT_TYPE_SHORT[item.unitType];
-                  const targetHref = canRoleAccessPath(
-                    user.role,
-                    item.actionHref
-                  )
-                    ? item.actionHref
-                    : "/dashboard/inventario?estado=ALERTS";
-                  return (
-                    <li
-                      key={item.id}
-                      className="flex flex-col justify-between gap-2.5 px-5 py-3.5 sm:flex-row sm:items-center"
-                    >
-                      <div className="min-w-0 flex-1">
-                        <div className="flex flex-wrap items-center gap-2">
-                          <span className="font-mono text-xs font-semibold text-slate-900">
-                            {item.sku}
-                          </span>
+              <Table>
+                <TableHeader>
+                  <TableRow className="border-slate-200 bg-white hover:bg-white">
+                    <TableHead className="px-6">Código</TableHead>
+                    <TableHead className="px-6">Material</TableHead>
+                    <TableHead className="px-6">Proveedor</TableHead>
+                    <TableHead className="px-6 text-right">Cantidad</TableHead>
+                    <TableHead className="px-6 text-right">Estado</TableHead>
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
+                  {receiptsTray.map((receipt) => {
+                    const badge = RECEIPT_STATUS_DOTS[receipt.status];
+                    return (
+                      <TableRow key={receipt.id}>
+                        <TableCell className="px-6 font-mono text-xs font-semibold text-slate-900">
+                          {receipt.receiptCode}
+                        </TableCell>
+                        <TableCell className="px-6 text-sm font-medium text-slate-900">
+                          {receipt.item.name}
+                        </TableCell>
+                        <TableCell className="px-6 text-sm text-slate-600">
+                          {receipt.supplier.name}
+                        </TableCell>
+                        <TableCell className="px-6 text-right font-mono text-sm font-semibold text-slate-900 tabular-nums">
+                          {formatDecimalQuantity(
+                            receipt.quantity,
+                            receipt.item.unitType
+                          )}{" "}
+                          {UNIT_TYPE_SHORT[receipt.item.unitType]}
+                        </TableCell>
+                        <TableCell className="px-6 text-right">
+                          <Badge variant="outline">
+                            <span
+                              className={`size-1.5 rounded-full ${badge.dotClass}`}
+                            />
+                            {badge.label}
+                          </Badge>
+                        </TableCell>
+                      </TableRow>
+                    );
+                  })}
+                </TableBody>
+              </Table>
+            )}
+          </>
+        ) : isProductionRole ? (
+          <>
+            <TrayHeader
+              title="Órdenes en Planta"
+              href="/dashboard/produccion"
+              linkLabel="Ver producción"
+            />
+            {ordersTray.length === 0 ? (
+              <p className="px-6 py-10 text-center text-sm text-slate-500">
+                Sin órdenes activas o programadas.
+              </p>
+            ) : (
+              <Table>
+                <TableHeader>
+                  <TableRow className="border-slate-200 bg-white hover:bg-white">
+                    <TableHead className="px-6">Orden</TableHead>
+                    <TableHead className="px-6">Máquina</TableHead>
+                    <TableHead className="px-6">Producto</TableHead>
+                    <TableHead className="px-6 text-right">Meta</TableHead>
+                    <TableHead className="px-6 text-right">Estado</TableHead>
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
+                  {ordersTray.map((order) => {
+                    const badge = ORDER_STATUS_DOTS[order.status];
+                    return (
+                      <TableRow key={order.id}>
+                        <TableCell className="px-6 font-mono text-xs font-semibold text-slate-900">
+                          {order.orderCode}
+                        </TableCell>
+                        <TableCell className="px-6 font-mono text-xs font-semibold text-slate-700">
+                          {order.machine.code}
+                        </TableCell>
+                        <TableCell className="px-6">
+                          <div className="flex items-center gap-3">
+                            <PipeThumbnail
+                              itemName={order.item.name}
+                              sku={order.item.sku}
+                              size="sm"
+                            />
+                            <span className="text-sm font-medium text-slate-900">
+                              {order.item.name}
+                            </span>
+                          </div>
+                        </TableCell>
+                        <TableCell className="px-6 text-right font-mono text-sm font-semibold text-slate-900 tabular-nums">
+                          {formatDecimalQuantity(
+                            order.targetQuantity,
+                            order.item.unitType
+                          )}{" "}
+                          {UNIT_TYPE_SHORT[order.item.unitType]}
+                        </TableCell>
+                        <TableCell className="px-6 text-right">
+                          <Badge variant="outline">
+                            <span
+                              className={`size-1.5 rounded-full ${badge.dotClass}`}
+                            />
+                            {badge.label}
+                          </Badge>
+                        </TableCell>
+                      </TableRow>
+                    );
+                  })}
+                </TableBody>
+              </Table>
+            )}
+          </>
+        ) : user.role === Role.BODEGUERO ? (
+          <>
+            <TrayHeader
+              title="Alertas de Reposición"
+              href="/dashboard/inventario?estado=ALERTS"
+              linkLabel="Ver inventario"
+            />
+            {alertsTray.length === 0 ? (
+              <p className="px-6 py-10 text-center text-sm text-slate-500">
+                Sin alertas de stock bajo.
+              </p>
+            ) : (
+              <Table>
+                <TableHeader>
+                  <TableRow className="border-slate-200 bg-white hover:bg-white">
+                    <TableHead className="px-6">SKU</TableHead>
+                    <TableHead className="px-6">Referencia</TableHead>
+                    <TableHead className="px-6 text-right">
+                      Stock Actual
+                    </TableHead>
+                    <TableHead className="px-6 text-right">Mínimo</TableHead>
+                    <TableHead className="px-6 text-right">Estado</TableHead>
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
+                  {alertsTray.map((item) => {
+                    const unitShort = UNIT_TYPE_SHORT[item.unitType];
+                    return (
+                      <TableRow key={item.id}>
+                        <TableCell className="px-6 font-mono text-xs font-semibold text-slate-900">
+                          {item.sku}
+                        </TableCell>
+                        <TableCell className="px-6">
+                          <div className="flex items-center gap-3">
+                            <PipeThumbnail
+                              categoryName={item.categoryName}
+                              itemName={item.name}
+                              sku={item.sku}
+                              itemType={item.itemType}
+                              size="sm"
+                            />
+                            <span className="text-sm font-medium text-slate-900">
+                              {item.name}
+                            </span>
+                          </div>
+                        </TableCell>
+                        <TableCell className="px-6 text-right font-mono text-sm font-semibold text-slate-900 tabular-nums">
+                          {formatDecimalQuantity(
+                            item.currentStock,
+                            item.unitType
+                          )}{" "}
+                          {unitShort}
+                        </TableCell>
+                        <TableCell className="px-6 text-right font-mono text-sm text-slate-500 tabular-nums">
+                          {formatDecimalQuantity(item.minStock, item.unitType)}{" "}
+                          {unitShort}
+                        </TableCell>
+                        <TableCell className="px-6 text-right">
                           <StockStatusBadge
                             currentStock={item.currentStock}
                             minStock={item.minStock}
                             isCustomTube={item.isCustomTube}
                           />
-                          <span className="text-[11px] text-slate-500">
-                            {ITEM_TYPE_LABELS[item.itemType]}
-                          </span>
-                        </div>
-                        <p className="mt-1 truncate text-sm font-medium text-slate-900">
-                          {item.name}
-                        </p>
-                        <p className="mt-0.5 text-xs text-slate-500">
-                          {item.categoryName}
-                        </p>
-                      </div>
-
-                      <div className="flex items-center justify-between gap-3 sm:justify-end">
-                        <div className="text-right tabular-nums">
-                          <p className="text-sm font-bold text-slate-900">
-                            {formatDecimalQuantity(
-                              item.currentStock,
-                              item.unitType
-                            )}{" "}
-                            <span className="text-xs font-normal text-slate-500">
-                              / mín.{" "}
-                              {formatDecimalQuantity(
-                                item.minStock,
-                                item.unitType
-                              )}{" "}
-                              {unitShort}
-                            </span>
-                          </p>
-                          <p className="text-[11px] text-amber-700">
-                            Faltan{" "}
-                            {formatDecimalQuantity(item.deficit, item.unitType)}{" "}
-                            {unitShort}
-                          </p>
-                        </div>
-
-                        <Button
-                          asChild
-                          size="sm"
-                          variant="outline"
-                          className="h-8 border-slate-300 px-2.5 text-xs font-semibold"
-                        >
-                          <Link href={targetHref}>{item.actionLabel}</Link>
-                        </Button>
-                      </div>
-                    </li>
-                  );
-                })}
-              </ul>
+                        </TableCell>
+                      </TableRow>
+                    );
+                  })}
+                </TableBody>
+              </Table>
             )}
-          </CardContent>
-        </Card>
-
-        <Card className="rounded-md border border-slate-200 bg-white py-0 shadow-none ring-0 xl:col-span-6">
-          <CardHeader className="flex flex-row items-center justify-between border-b border-slate-200 px-5 py-4">
-            <div>
-              <CardTitle className="flex items-center gap-2 text-base font-semibold text-slate-900">
-                <CalendarClock className="text-primary size-4" />
-                Pedidos con Fecha Compromiso Próxima
-              </CardTitle>
-              <CardDescription className="mt-0.5 text-xs text-slate-600">
-                Ventas abiertas y reservas bloqueadas ordenadas por fecha de
-                entrega.
-              </CardDescription>
-            </div>
-            {canRoleAccessPath(user.role, "/dashboard/ventas") ? (
-              <Link
-                href="/dashboard/ventas"
-                className="text-primary hover:text-primary-hover shrink-0 text-xs font-medium"
-              >
-                Ver ventas
-              </Link>
-            ) : null}
-          </CardHeader>
-
-          <CardContent className="p-0">
-            {data.upcomingCommitments.length === 0 ? (
-              <div className="flex flex-col items-center justify-center gap-2 px-5 py-10 text-center">
-                <ShoppingCart className="size-6 text-slate-300" />
-                <p className="text-sm font-medium text-slate-700">
-                  Sin fechas compromiso pendientes
-                </p>
-                <p className="text-xs text-slate-500">
-                  Cuando ventas o reservas definan una fecha de entrega
-                  aparecerán aquí por prioridad.
-                </p>
-              </div>
+          </>
+        ) : user.role === Role.VENTAS ? (
+          <>
+            <TrayHeader
+              title="Pedidos por Fecha Compromiso"
+              href="/dashboard/ventas"
+              linkLabel="Ver ventas"
+            />
+            {commitmentsTray.length === 0 ? (
+              <p className="px-6 py-10 text-center text-sm text-slate-500">
+                Sin entregas programadas.
+              </p>
             ) : (
-              <ul className="divide-y divide-slate-200">
-                {data.upcomingCommitments.map((commitment) => {
-                  const canVisit = canRoleAccessPath(
-                    user.role,
-                    commitment.href
-                  );
-                  return (
-                    <li
-                      key={commitment.id}
-                      className="flex flex-col justify-between gap-2 px-5 py-3.5 sm:flex-row sm:items-center"
-                    >
-                      <div className="min-w-0 flex-1">
-                        <div className="flex flex-wrap items-center gap-2">
-                          <span className="font-mono text-xs font-semibold text-slate-900">
-                            {commitment.code}
-                          </span>
-                          <Badge
-                            variant="outline"
-                            className={
-                              commitment.kind === "RESERVA"
-                                ? "border-amber-200 bg-amber-50 text-[11px] text-amber-900"
-                                : "border-sky-200 bg-sky-50 text-[11px] text-sky-900"
-                            }
-                          >
-                            {commitment.statusLabel}
-                          </Badge>
-                        </div>
-                        <p className="mt-1 truncate text-sm font-medium text-slate-900">
-                          {commitment.clientName}
-                        </p>
-                        <p className="mt-0.5 truncate text-xs text-slate-500">
-                          {commitment.summaryLabel}
-                        </p>
-                      </div>
-
-                      <div className="flex items-center justify-between gap-3 sm:justify-end">
-                        <div className="text-right">
-                          <p
-                            className={
-                              commitment.isOverdue
-                                ? "text-xs font-semibold text-red-700"
-                                : "text-xs font-semibold text-slate-900"
-                            }
-                          >
-                            {formatShortDate(commitment.commitmentDateIso)}
-                          </p>
-                          <p
-                            className={
-                              commitment.isOverdue
-                                ? "text-[11px] font-medium text-red-600"
-                                : "text-[11px] text-slate-500"
-                            }
-                          >
-                            {commitment.isOverdue ? "Vencida" : "Compromiso"}
-                          </p>
-                        </div>
-
-                        {canVisit ? (
-                          <Button
-                            asChild
-                            size="sm"
-                            variant="outline"
-                            className="h-8 border-slate-300 px-2.5 text-xs"
-                          >
-                            <Link href={commitment.href}>Abrir</Link>
-                          </Button>
-                        ) : null}
-                      </div>
-                    </li>
-                  );
-                })}
-              </ul>
-            )}
-          </CardContent>
-        </Card>
-      </section>
-
-      {/* Bloque inferior: Últimos 6 Movimientos en Planta (Kardex) */}
-      <section aria-label="Últimos movimientos en planta">
-        <Card className="rounded-md border border-slate-200 bg-white py-0 shadow-none ring-0">
-          <CardHeader className="flex flex-row items-center justify-between border-b border-slate-200 px-5 py-4">
-            <div>
-              <CardTitle className="text-base font-semibold text-slate-900">
-                Últimos 6 Movimientos en Planta (Kardex)
-              </CardTitle>
-              <CardDescription className="mt-0.5 text-xs text-slate-600">
-                Actividad auditable más reciente en almacén, extrusión y
-                despachos ({formatInteger(data.movementsTodayCount)} hoy).
-              </CardDescription>
-            </div>
-            {canOpenKardex ? (
-              <Link
-                href="/dashboard/kardex"
-                className="text-primary hover:text-primary-hover shrink-0 text-xs font-medium"
-              >
-                Abrir Kardex completo
-              </Link>
-            ) : null}
-          </CardHeader>
-
-          <CardContent className="p-0">
-            {data.recentMovements.length === 0 ? (
-              <div className="px-5 py-10 text-center text-sm text-slate-500">
-                Aún no hay movimientos registrados en el Kardex.
-              </div>
-            ) : (
-              <div className="overflow-x-auto">
-                <Table>
-                  <TableHeader>
-                    <TableRow className="bg-slate-50 hover:bg-slate-50">
-                      <TableHead className="px-4 text-xs font-semibold tracking-wide text-slate-600 uppercase">
-                        Fecha / Bodega
-                      </TableHead>
-                      <TableHead className="px-4 text-xs font-semibold tracking-wide text-slate-600 uppercase">
-                        Tipo
-                      </TableHead>
-                      <TableHead className="px-4 text-xs font-semibold tracking-wide text-slate-600 uppercase">
-                        Ítem
-                      </TableHead>
-                      <TableHead className="px-4 text-xs font-semibold tracking-wide text-slate-600 uppercase">
-                        Documento / Lote
-                      </TableHead>
-                      <TableHead className="px-4 text-right text-xs font-semibold tracking-wide text-slate-600 uppercase">
-                        Cantidad
-                      </TableHead>
-                      <TableHead className="px-4 text-right text-xs font-semibold tracking-wide text-slate-600 uppercase">
-                        Cambio de Saldo
-                      </TableHead>
+              <Table>
+                <TableHeader>
+                  <TableRow className="border-slate-200 bg-white hover:bg-white">
+                    <TableHead className="px-6">Código</TableHead>
+                    <TableHead className="px-6">Cliente</TableHead>
+                    <TableHead className="px-6">Detalle</TableHead>
+                    <TableHead className="px-6 text-right">
+                      Compromiso
+                    </TableHead>
+                    <TableHead className="px-6 text-right">Estado</TableHead>
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
+                  {commitmentsTray.map((item) => (
+                    <TableRow key={item.id}>
+                      <TableCell className="px-6 font-mono text-xs font-semibold text-slate-900">
+                        {item.code}
+                      </TableCell>
+                      <TableCell className="px-6 text-sm font-medium text-slate-900">
+                        {item.clientName}
+                      </TableCell>
+                      <TableCell className="px-6 text-sm text-slate-600">
+                        {item.summaryLabel}
+                      </TableCell>
+                      <TableCell
+                        className={
+                          item.isOverdue
+                            ? "px-6 text-right text-xs font-semibold text-red-700 tabular-nums"
+                            : "px-6 text-right text-xs font-medium text-slate-700 tabular-nums"
+                        }
+                      >
+                        {formatShortDate(item.commitmentDateIso)}
+                      </TableCell>
+                      <TableCell className="px-6 text-right">
+                        <Badge variant="outline">
+                          <span className="bg-primary size-1.5 rounded-full" />
+                          {item.statusLabel}
+                        </Badge>
+                      </TableCell>
                     </TableRow>
-                  </TableHeader>
-                  <TableBody>
-                    {data.recentMovements.map((movement) => {
-                      const delta = getMovementDeltaStyle(
-                        movement.type,
-                        movement.previousStock,
-                        movement.newStock
-                      );
-                      const unitShort = UNIT_TYPE_SHORT[movement.itemUnitType];
-
-                      return (
-                        <TableRow
-                          key={movement.id}
-                          className="border-slate-200 hover:bg-slate-50/80"
-                        >
-                          <TableCell className="px-4 py-3 text-xs text-slate-600 tabular-nums">
-                            <p>
-                              {formatColombiaDateTime(movement.createdAtIso)}
-                            </p>
-                            <p className="mt-0.5 text-[11px] text-slate-400">
-                              {movement.locationName} · {movement.userName}
-                            </p>
-                          </TableCell>
-                          <TableCell className="px-4 py-3">
-                            <MovementTypeBadge type={movement.type} />
-                          </TableCell>
-                          <TableCell className="max-w-60 px-4 py-3 whitespace-normal">
-                            <p className="font-mono text-xs font-semibold text-slate-900">
-                              {movement.itemSku}
-                            </p>
-                            <p className="truncate text-xs text-slate-600">
-                              {movement.itemName}
-                            </p>
-                          </TableCell>
-                          <TableCell className="px-4 py-3 text-xs">
-                            {movement.referenceDoc ? (
-                              <p className="font-mono font-medium text-slate-800">
-                                {movement.referenceDoc}
-                              </p>
-                            ) : (
-                              <p className="text-slate-400">—</p>
-                            )}
-                            {movement.lotBarcode ? (
-                              <p className="mt-0.5 font-mono text-[11px] text-slate-500">
-                                {movement.lotBarcode}
-                              </p>
-                            ) : null}
-                          </TableCell>
-                          <TableCell
-                            className={`px-4 py-3 text-right font-mono text-xs font-semibold tabular-nums ${delta.className}`}
-                          >
-                            {delta.prefix}
-                            {formatDecimalQuantity(
-                              movement.quantity,
-                              movement.itemUnitType
-                            )}{" "}
-                            <span className="font-sans text-[11px] font-normal text-slate-500">
-                              {unitShort}
-                            </span>
-                          </TableCell>
-                          <TableCell className="px-4 py-3 text-right text-xs tabular-nums">
-                            <span className="text-slate-500">
-                              {formatDecimalQuantity(
-                                movement.previousStock,
-                                movement.itemUnitType
-                              )}
-                            </span>
-                            <span className="mx-1 text-slate-400">→</span>
-                            <span className="font-semibold text-slate-900">
-                              {formatDecimalQuantity(
-                                movement.newStock,
-                                movement.itemUnitType
-                              )}
-                            </span>
-                          </TableCell>
-                        </TableRow>
-                      );
-                    })}
-                  </TableBody>
-                </Table>
-              </div>
+                  ))}
+                </TableBody>
+              </Table>
             )}
-          </CardContent>
-        </Card>
+          </>
+        ) : (
+          <>
+            <TrayHeader
+              title="Últimos Movimientos en Planta"
+              href="/dashboard/kardex"
+              linkLabel="Ver Kardex completo"
+            />
+            {movementsTray.length === 0 ? (
+              <p className="px-6 py-10 text-center text-sm text-slate-500">
+                Sin movimientos registrados.
+              </p>
+            ) : (
+              <Table>
+                <TableHeader>
+                  <TableRow className="border-slate-200 bg-white hover:bg-white">
+                    <TableHead className="px-6">Fecha</TableHead>
+                    <TableHead className="px-6">Tipo</TableHead>
+                    <TableHead className="px-6">Ítem</TableHead>
+                    <TableHead className="px-6">Documento</TableHead>
+                    <TableHead className="px-6 text-right">Saldo</TableHead>
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
+                  {movementsTray.map((movement) => (
+                    <TableRow key={movement.id}>
+                      <TableCell className="px-6 text-xs text-slate-600 tabular-nums">
+                        {formatColombiaDateTime(movement.createdAtIso)}
+                      </TableCell>
+                      <TableCell className="px-6">
+                        <MovementTypeBadge type={movement.type} />
+                      </TableCell>
+                      <TableCell className="px-6">
+                        <div className="flex items-center gap-3">
+                          <PipeThumbnail
+                            itemName={movement.itemName}
+                            sku={movement.itemSku}
+                            size="sm"
+                          />
+                          <span className="text-sm font-medium text-slate-900">
+                            {movement.itemName}
+                          </span>
+                        </div>
+                      </TableCell>
+                      <TableCell className="px-6 font-mono text-xs text-slate-600">
+                        {movement.referenceDoc ?? movement.lotBarcode ?? "—"}
+                      </TableCell>
+                      <TableCell className="px-6 text-right font-mono text-xs tabular-nums">
+                        <span className="text-slate-400">
+                          {formatDecimalQuantity(
+                            movement.previousStock,
+                            movement.itemUnitType
+                          )}
+                        </span>
+                        <span className="mx-1.5 text-slate-300">→</span>
+                        <span className="font-semibold text-slate-900">
+                          {formatDecimalQuantity(
+                            movement.newStock,
+                            movement.itemUnitType
+                          )}
+                        </span>
+                      </TableCell>
+                    </TableRow>
+                  ))}
+                </TableBody>
+              </Table>
+            )}
+          </>
+        )}
       </section>
     </div>
   );
@@ -721,8 +720,8 @@ export default function DashboardPage(): ReactElement {
   return (
     <Suspense
       fallback={
-        <div className="mx-auto max-w-7xl rounded-md border border-slate-200 bg-white p-6 text-sm text-slate-500">
-          Cargando panel general de planta Tubexcol...
+        <div className="mx-auto max-w-6xl rounded-md border border-slate-200 bg-white p-8 text-sm text-slate-500">
+          Cargando panel...
         </div>
       }
     >

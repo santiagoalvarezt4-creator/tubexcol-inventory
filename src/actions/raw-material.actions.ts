@@ -125,11 +125,7 @@ export async function createRawMaterialReceiptAction(
   formData: FormData
 ): Promise<ReceiptActionResult<CreateReceiptResultData>> {
   try {
-    const sessionUser = await requireRole([
-      Role.ADMIN,
-      Role.LOGISTICA,
-      Role.BODEGUERO,
-    ]);
+    const sessionUser = await requireRole([Role.LOGISTICA]);
 
     const parsed = createRawMaterialReceiptSchema.safeParse({
       itemId: getFormString(formData, "itemId"),
@@ -204,12 +200,9 @@ export async function createRawMaterialReceiptAction(
       };
     }
 
-    // Regla de segregación: BODEGUERO siempre crea en PENDIENTE_LOGISTICA;
-    // LOGISTICA y ADMIN pueden dejarlo en PENDIENTE_LOGISTICA o pasarlo directo a PENDIENTE_CONTABILIDAD.
+    // Únicamente LOGISTICA registra llegadas físicas (en espera de báscula o listas para Contabilidad).
     const resolvedStatus: ReceiptStatus =
-      sessionUser.role === Role.BODEGUERO
-        ? ReceiptStatus.PENDIENTE_LOGISTICA
-        : (input.initialStatus ?? ReceiptStatus.PENDIENTE_CONTABILIDAD);
+      input.initialStatus ?? ReceiptStatus.PENDIENTE_CONTABILIDAD;
 
     const formattedNotesParts: string[] = [];
     if (input.referenceDoc) {
@@ -310,7 +303,7 @@ export async function advanceReceiptStepAction(
     const input = parsed.data;
 
     if (input.stepAction === "CONFIRM_LOGISTICS") {
-      const sessionUser = await requireRole([Role.LOGISTICA, Role.ADMIN]);
+      const sessionUser = await requireRole([Role.LOGISTICA]);
 
       const updated = await prisma.$transaction(async (tx) => {
         const rows = await tx.$queryRaw<unknown[]>`
@@ -382,7 +375,7 @@ export async function advanceReceiptStepAction(
     }
 
     if (input.stepAction === "APPROVE_ACCOUNTING") {
-      const sessionUser = await requireRole([Role.CONTABILIDAD, Role.ADMIN]);
+      const sessionUser = await requireRole([Role.CONTABILIDAD]);
 
       const approved = await prisma.$transaction(async (tx) => {
         const receiptRows = await tx.$queryRaw<unknown[]>`
@@ -546,12 +539,8 @@ export async function advanceReceiptStepAction(
       };
     }
 
-    // REJECT: autorizado según etapa actual (Logística en paso 1, Contabilidad en paso 2, Admin en ambas)
-    const sessionUser = await requireRole([
-      Role.ADMIN,
-      Role.LOGISTICA,
-      Role.CONTABILIDAD,
-    ]);
+    // REJECT: únicamente Logística rechaza cargas físicas dañadas o no conformes en muelle/báscula
+    const sessionUser = await requireRole([Role.LOGISTICA]);
 
     const rejected = await prisma.$transaction(async (tx) => {
       const receiptRows = await tx.$queryRaw<unknown[]>`
@@ -576,29 +565,7 @@ export async function advanceReceiptStepAction(
         );
       }
 
-      if (
-        receipt.status === ReceiptStatus.PENDIENTE_LOGISTICA &&
-        sessionUser.role !== Role.LOGISTICA &&
-        sessionUser.role !== Role.ADMIN
-      ) {
-        throw new AuthError(
-          "FORBIDDEN",
-          "Solo Logística o Administración pueden rechazar recepciones en revisión de báscula."
-        );
-      }
-
-      if (
-        receipt.status === ReceiptStatus.PENDIENTE_CONTABILIDAD &&
-        sessionUser.role !== Role.CONTABILIDAD &&
-        sessionUser.role !== Role.ADMIN
-      ) {
-        throw new AuthError(
-          "FORBIDDEN",
-          "Solo Contabilidad o Administración pueden rechazar recepciones en validación de costos."
-        );
-      }
-
-      const rejectNote = `Rechazado por ${sessionUser.name}: ${input.rejectionReason}`;
+      const rejectNote = `Rechazo físico en muelle por ${sessionUser.name}: ${input.rejectionReason}`;
 
       return tx.rawMaterialReceipt.update({
         where: { id: receipt.id },

@@ -17,7 +17,7 @@ export function DashboardShell({
   const [mobileMenuOpen, setMobileMenuOpen] = useState<boolean>(false);
 
   return (
-    <div className="flex min-h-screen bg-slate-50">
+    <div className="bg-background flex min-h-screen">
       <Sidebar
         userRole={user.role}
         mobileOpen={mobileMenuOpen}
@@ -26,7 +26,7 @@ export function DashboardShell({
 
       <div className="flex min-h-screen flex-1 flex-col lg:pl-64">
         <Header user={user} onOpenMobileMenu={() => setMobileMenuOpen(true)} />
-        <main className="flex-1 bg-slate-50 p-4 lg:p-6">{children}</main>
+        <main className="bg-background flex-1 p-6 lg:p-8">{children}</main>
       </div>
     </div>
   );

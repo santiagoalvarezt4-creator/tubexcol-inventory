@@ -140,11 +140,7 @@ export async function createSaleOrderAction(
   rawInput: unknown
 ): Promise<CommercialActionResult<CreateSaleResultData>> {
   try {
-    const sessionUser = await requireRole([
-      Role.ADMIN,
-      Role.VENTAS,
-      Role.LOGISTICA,
-    ]);
+    const sessionUser = await requireRole([Role.VENTAS]);
 
     const parsed = createSaleOrderSchema.safeParse(rawInput);
     if (!parsed.success) {
@@ -365,11 +361,7 @@ export async function advanceSaleStatusAction(
   rawInput: unknown
 ): Promise<CommercialActionResult<AdvanceSaleResultData>> {
   try {
-    const sessionUser = await requireRole([
-      Role.ADMIN,
-      Role.LOGISTICA,
-      Role.BODEGUERO,
-    ]);
+    const sessionUser = await requireRole([Role.BODEGUERO, Role.LOGISTICA]);
 
     const parsed = advanceSaleStatusSchema.safeParse(rawInput);
     if (!parsed.success) {
@@ -515,11 +507,7 @@ export async function registerSaleReturnAction(
   rawInput: unknown
 ): Promise<CommercialActionResult<RegisterReturnResultData>> {
   try {
-    const sessionUser = await requireRole([
-      Role.ADMIN,
-      Role.LOGISTICA,
-      Role.BODEGUERO,
-    ]);
+    const sessionUser = await requireRole([Role.VENTAS]);
 
     const parsed = registerSaleReturnSchema.safeParse(rawInput);
     if (!parsed.success) {

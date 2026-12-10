@@ -18,12 +18,9 @@ async function RecipesPageContent(): Promise<ReactElement> {
   }
 
   const data = await getRecipePageData(user.role);
-  const canCreateOrDuplicate =
-    user.role === Role.ADMIN ||
-    user.role === Role.PRODUCCION ||
-    user.role === Role.CONTABILIDAD;
-  const canToggleStatus =
-    user.role === Role.ADMIN || user.role === Role.PRODUCCION;
+  // Únicamente Ingeniería y Producción formula o modifica recetas; Gerencia y Contabilidad auditan costos
+  const canCreateOrDuplicate = user.role === Role.PRODUCCION;
+  const canToggleStatus = user.role === Role.PRODUCCION;
 
   return (
     <div className="mx-auto max-w-7xl">

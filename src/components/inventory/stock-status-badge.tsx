@@ -8,23 +8,20 @@ export interface StockStatusBadgeProps {
   readonly isCustomTube?: boolean;
 }
 
-const STATUS_STYLES: Readonly<
-  Record<StockStatus, { readonly label: string; readonly className: string }>
+const STATUS_DOTS: Readonly<
+  Record<StockStatus, { readonly label: string; readonly dotClass: string }>
 > = {
   OPTIMAL: {
     label: "Óptimo",
-    className:
-      "rounded-md border-emerald-200 bg-emerald-50 px-2 py-0.5 text-xs font-medium text-emerald-800",
+    dotClass: "bg-emerald-500",
   },
   LOW_STOCK: {
     label: "Stock Bajo",
-    className:
-      "rounded-md border-amber-200 bg-amber-50 px-2 py-0.5 text-xs font-medium text-amber-800",
+    dotClass: "bg-amber-500",
   },
   OUT_OF_STOCK: {
     label: "Agotado",
-    className:
-      "rounded-md border-red-200 bg-red-50 px-2 py-0.5 text-xs font-medium text-red-800",
+    dotClass: "bg-red-500",
   },
 };
 
@@ -39,17 +36,22 @@ export function StockStatusBadge({
     return (
       <Badge
         variant="outline"
-        className="rounded-md border-slate-300 bg-slate-100 px-2 py-0.5 text-xs font-medium text-slate-700"
+        className="border-slate-200 bg-slate-50 text-xs font-medium text-slate-700"
       >
+        <span className="size-1.5 rounded-full bg-slate-400" />
         Bajo Pedido
       </Badge>
     );
   }
 
-  const config = STATUS_STYLES[status];
+  const config = STATUS_DOTS[status];
 
   return (
-    <Badge variant="outline" className={config.className}>
+    <Badge
+      variant="outline"
+      className="border-slate-200 bg-slate-50 text-xs font-medium text-slate-700"
+    >
+      <span className={`size-1.5 rounded-full ${config.dotClass}`} />
       {config.label}
     </Badge>
   );

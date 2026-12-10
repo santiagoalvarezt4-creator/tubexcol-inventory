@@ -20,21 +20,12 @@ async function ReservationsPageContent(): Promise<ReactElement> {
   const data = await getReservationsPageData();
 
   const canCreateReservation =
-    user.role === Role.ADMIN ||
-    user.role === Role.VENTAS ||
-    user.role === Role.BODEGUERO ||
-    user.role === Role.LOGISTICA;
+    user.role === Role.VENTAS || user.role === Role.BODEGUERO;
 
-  const canDispatchReservation =
-    user.role === Role.ADMIN ||
-    user.role === Role.BODEGUERO ||
-    user.role === Role.LOGISTICA;
+  const canDispatchReservation = user.role === Role.BODEGUERO;
 
   const canCancelReservation =
-    user.role === Role.ADMIN ||
-    user.role === Role.VENTAS ||
-    user.role === Role.BODEGUERO ||
-    user.role === Role.LOGISTICA;
+    user.role === Role.VENTAS || user.role === Role.BODEGUERO;
 
   return (
     <div className="mx-auto max-w-7xl">

@@ -105,12 +105,7 @@ export async function createItemAction(
   rawInput: unknown
 ): Promise<InventoryActionResult<CreateItemResultData>> {
   try {
-    const sessionUser = await requireRole([
-      Role.ADMIN,
-      Role.PRODUCCION,
-      Role.BODEGUERO,
-      Role.CONTABILIDAD,
-    ]);
+    const sessionUser = await requireRole([Role.PRODUCCION, Role.BODEGUERO]);
 
     const parsed = createItemSchema.safeParse(rawInput);
     if (!parsed.success) {
@@ -234,12 +229,7 @@ export async function updateLotPhysicalStateAction(
   rawInput: unknown
 ): Promise<InventoryActionResult<UpdateLotStateResultData>> {
   try {
-    const sessionUser = await requireRole([
-      Role.ADMIN,
-      Role.BODEGUERO,
-      Role.LOGISTICA,
-      Role.PRODUCCION,
-    ]);
+    const sessionUser = await requireRole([Role.BODEGUERO, Role.LOGISTICA]);
 
     const parsed = transferLotStatusSchema.safeParse(rawInput);
     if (!parsed.success) {

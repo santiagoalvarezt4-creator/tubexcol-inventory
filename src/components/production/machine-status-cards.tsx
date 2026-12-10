@@ -1,5 +1,6 @@
 import type { ReactElement } from "react";
-import { Barcode, Calendar, CheckCircle2, Factory } from "lucide-react";
+import { Barcode, Calendar } from "lucide-react";
+import { PipeThumbnail } from "@/components/brand/pipe-thumbnail";
 import { Badge } from "@/components/ui/badge";
 import { UnitType } from "@/generated/prisma/enums";
 import { parseDecimalToScaled } from "@/lib/decimal-string";
@@ -61,61 +62,58 @@ export function MachineStatusCards({
             }
           >
             <div className="flex items-start justify-between gap-3">
-              <div className="flex items-center gap-3">
-                <div
-                  className={
-                    active
-                      ? "bg-primary text-primary-foreground flex size-10 shrink-0 items-center justify-center rounded-md"
-                      : "flex size-10 shrink-0 items-center justify-center rounded-md bg-slate-100 text-slate-600"
-                  }
-                >
-                  <Factory className="size-5" />
-                </div>
-                <div>
-                  <p className="font-mono text-xs font-bold tracking-wide text-slate-500">
-                    {machine.code}
-                  </p>
-                  <h2 className="text-base font-semibold text-slate-900">
-                    {machine.name}
-                  </h2>
-                </div>
+              <div>
+                <p className="font-mono text-xs font-bold tracking-wider text-slate-500 uppercase">
+                  {machine.code}
+                </p>
+                <h2 className="text-base font-semibold text-slate-900">
+                  {machine.name}
+                </h2>
               </div>
 
               {active ? (
                 <Badge
                   variant="outline"
-                  className="border-primary bg-primary text-primary-foreground rounded-md px-3 py-1 text-xs font-bold tracking-wide uppercase"
+                  className="border-slate-200 bg-slate-50 px-2.5 py-1 text-xs font-semibold text-slate-800"
                 >
+                  <span className="bg-primary size-1.5 rounded-full" />
                   Produciendo
                 </Badge>
               ) : (
                 <Badge
                   variant="outline"
-                  className="rounded-md border-emerald-200 bg-emerald-50 px-3 py-1 text-xs font-bold tracking-wide text-emerald-800 uppercase"
+                  className="border-slate-200 bg-slate-50 px-2.5 py-1 text-xs font-medium text-slate-700"
                 >
-                  <CheckCircle2 className="size-3.5" />
+                  <span className="size-1.5 rounded-full bg-emerald-500" />
                   Libre
                 </Badge>
               )}
             </div>
 
             {active ? (
-              <div className="mt-4 space-y-3 rounded-md border border-slate-200 bg-slate-50 p-3.5">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <div>
-                    <p className="font-mono text-xs font-bold text-slate-900">
-                      {active.orderCode} · {active.itemSku}
-                    </p>
-                    <p className="text-sm font-semibold text-slate-900">
-                      {active.itemName}
-                    </p>
-                    <p className="text-xs text-slate-600">
-                      Receta:{" "}
-                      <span className="font-mono font-medium">
-                        {active.recipeCode}
-                      </span>{" "}
-                      — {active.recipeName}
-                    </p>
+              <div className="mt-4 space-y-3 rounded-md border border-slate-200 bg-slate-50/70 p-3.5">
+                <div className="flex flex-wrap items-start justify-between gap-3">
+                  <div className="flex items-center gap-3">
+                    <PipeThumbnail
+                      itemName={active.itemName}
+                      sku={active.itemSku}
+                      size="md"
+                    />
+                    <div>
+                      <p className="font-mono text-xs font-bold text-slate-900">
+                        {active.orderCode} · {active.itemSku}
+                      </p>
+                      <p className="text-sm font-semibold text-slate-900">
+                        {active.itemName}
+                      </p>
+                      <p className="text-xs text-slate-600">
+                        Receta:{" "}
+                        <span className="font-mono font-medium">
+                          {active.recipeCode}
+                        </span>{" "}
+                        — {active.recipeName}
+                      </p>
+                    </div>
                   </div>
 
                   {active.lotBarcode ? (

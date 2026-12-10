@@ -47,16 +47,10 @@ async function InventoryPageContent({
   ]);
 
   const canCreateItem =
-    user.role === Role.ADMIN ||
-    user.role === Role.PRODUCCION ||
-    user.role === Role.BODEGUERO ||
-    user.role === Role.CONTABILIDAD;
+    user.role === Role.PRODUCCION || user.role === Role.BODEGUERO;
 
   const canTransferLot =
-    user.role === Role.ADMIN ||
-    user.role === Role.BODEGUERO ||
-    user.role === Role.LOGISTICA ||
-    user.role === Role.PRODUCCION;
+    user.role === Role.BODEGUERO || user.role === Role.LOGISTICA;
 
   return (
     <div className="mx-auto max-w-7xl">

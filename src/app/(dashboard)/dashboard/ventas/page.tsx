@@ -19,20 +19,12 @@ async function SalesPageContent(): Promise<ReactElement> {
 
   const data = await getSalesPageData(user.role);
 
-  const canCreateSale =
-    user.role === Role.ADMIN ||
-    user.role === Role.VENTAS ||
-    user.role === Role.LOGISTICA;
+  const canCreateSale = user.role === Role.VENTAS;
 
   const canAdvanceStatus =
-    user.role === Role.ADMIN ||
-    user.role === Role.LOGISTICA ||
-    user.role === Role.BODEGUERO;
+    user.role === Role.LOGISTICA || user.role === Role.BODEGUERO;
 
-  const canRegisterReturn =
-    user.role === Role.ADMIN ||
-    user.role === Role.LOGISTICA ||
-    user.role === Role.BODEGUERO;
+  const canRegisterReturn = user.role === Role.VENTAS;
 
   return (
     <div className="mx-auto max-w-7xl">

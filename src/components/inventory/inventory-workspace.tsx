@@ -13,6 +13,7 @@ import {
 } from "lucide-react";
 import { toast } from "sonner";
 import { BarcodeLabelDialog } from "@/components/brand/barcode-label-dialog";
+import { PipeThumbnail } from "@/components/brand/pipe-thumbnail";
 import { BarcodeScannerBox } from "@/components/inventory/barcode-scanner-box";
 import { CreateItemDialog } from "@/components/inventory/create-item-dialog";
 import { LotStatusBadge } from "@/components/inventory/lot-status-badge";
@@ -577,24 +578,35 @@ export function InventoryWorkspace({
                         </div>
                       </TableCell>
 
-                      <TableCell className="max-w-xs px-4 py-3 align-top whitespace-normal">
-                        <div className="flex flex-wrap items-center gap-1.5">
-                          <span className="text-sm font-medium text-slate-900">
-                            {item.name}
-                          </span>
-                          {item.isCustomTube ? (
-                            <Badge
-                              variant="outline"
-                              className="rounded-md border-amber-300 bg-amber-50 px-1.5 py-0 text-[10px] font-semibold text-amber-900"
-                            >
-                              <Ruler className="size-2.5" />
-                              Tubo Especial
-                            </Badge>
-                          ) : null}
+                      <TableCell className="max-w-xs px-4 py-3.5 align-top whitespace-normal">
+                        <div className="flex items-start gap-3">
+                          <PipeThumbnail
+                            categoryName={item.category.name}
+                            itemName={item.name}
+                            sku={item.sku}
+                            itemType={item.itemType}
+                            size="sm"
+                          />
+                          <div className="min-w-0">
+                            <div className="flex flex-wrap items-center gap-1.5">
+                              <span className="text-sm font-medium text-slate-900">
+                                {item.name}
+                              </span>
+                              {item.isCustomTube ? (
+                                <Badge
+                                  variant="outline"
+                                  className="rounded-md border-slate-200 bg-slate-50 px-1.5 py-0 text-[10px] font-medium text-slate-700"
+                                >
+                                  <Ruler className="size-2.5" />
+                                  Tubo Especial
+                                </Badge>
+                              ) : null}
+                            </div>
+                            <p className="mt-0.5 text-xs text-slate-500">
+                              {item.category.name}
+                            </p>
+                          </div>
                         </div>
-                        <p className="mt-0.5 text-xs text-slate-500">
-                          {item.category.name}
-                        </p>
                       </TableCell>
 
                       <TableCell className="px-4 py-3 align-top text-xs text-slate-700">
@@ -806,13 +818,23 @@ export function InventoryWorkspace({
                       </p>
                     </TableCell>
 
-                    <TableCell className="max-w-xs px-4 py-3 align-top whitespace-normal">
-                      <p className="text-sm font-medium text-slate-900">
-                        {lot.item.name}
-                      </p>
-                      <p className="font-mono text-xs text-slate-500">
-                        {lot.item.sku}
-                      </p>
+                    <TableCell className="max-w-xs px-4 py-3.5 align-top whitespace-normal">
+                      <div className="flex items-start gap-3">
+                        <PipeThumbnail
+                          itemName={lot.item.name}
+                          sku={lot.item.sku}
+                          itemType={lot.item.itemType}
+                          size="sm"
+                        />
+                        <div className="min-w-0">
+                          <p className="text-sm font-medium text-slate-900">
+                            {lot.item.name}
+                          </p>
+                          <p className="font-mono text-xs text-slate-500">
+                            {lot.item.sku}
+                          </p>
+                        </div>
+                      </div>
                     </TableCell>
 
                     <TableCell className="px-4 py-3 text-right align-top text-sm font-semibold text-slate-900 tabular-nums">

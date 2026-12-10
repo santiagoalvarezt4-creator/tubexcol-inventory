@@ -18,10 +18,8 @@ async function RawMaterialPageContent(): Promise<ReactElement> {
   }
 
   const data = await getRawMaterialPageData(user.role);
-  const canCreateReceipt =
-    user.role === Role.ADMIN ||
-    user.role === Role.LOGISTICA ||
-    user.role === Role.BODEGUERO;
+  // Únicamente Logística registra llegadas físicas en báscula
+  const canCreateReceipt = user.role === Role.LOGISTICA;
 
   return (
     <div className="mx-auto max-w-7xl">

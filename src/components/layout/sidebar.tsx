@@ -20,7 +20,7 @@ import {
 import { TubexcolLogo } from "@/components/brand/tubexcol-logo";
 import { Role } from "@/generated/prisma/enums";
 import { cn } from "@/lib/utils";
-import { getNavItemsForRole, type NavIconKey } from "./nav-items";
+import { getNavSectionsForRole, type NavIconKey } from "./nav-items";
 
 const ICON_BY_KEY: Readonly<Record<NavIconKey, LucideIcon>> = {
   dashboard: LayoutDashboard,
@@ -54,25 +54,25 @@ export function Sidebar({
   onCloseMobile,
 }: SidebarProps): ReactElement {
   const pathname = usePathname();
-  const navItems = getNavItemsForRole(userRole);
+  const sections = getNavSectionsForRole(userRole);
 
   const navContent = (
     <div className="bg-sidebar text-sidebar-foreground flex h-full flex-col">
-      <div className="border-sidebar-border flex items-center justify-between gap-2 border-b px-4 py-4">
+      <div className="border-sidebar-border flex items-center justify-between gap-2 border-b px-5 py-5">
         <Link
           href="/dashboard"
           onClick={onCloseMobile}
           aria-label="Tubexcol · Ir al Panel General"
-          className="focus-visible:outline-sidebar-ring block rounded-md bg-white px-3 py-2.5 focus-visible:outline-2 focus-visible:outline-offset-2"
+          className="focus-visible:outline-sidebar-ring block rounded-md bg-white px-3 py-2 focus-visible:outline-2 focus-visible:outline-offset-2"
         >
-          <TubexcolLogo width={168} priority />
+          <TubexcolLogo width={156} priority />
         </Link>
 
         {onCloseMobile ? (
           <button
             type="button"
             onClick={onCloseMobile}
-            aria-label="Cerrar menú de navegación"
+            aria-label="Cerrar menú"
             className="text-sidebar-foreground hover:bg-sidebar-accent focus-visible:outline-sidebar-ring flex size-9 shrink-0 cursor-pointer items-center justify-center rounded-md focus-visible:outline-2 lg:hidden"
           >
             <X className="size-5" />
@@ -82,41 +82,59 @@ export function Sidebar({
 
       <nav
         aria-label="Navegación principal"
-        className="flex-1 space-y-1 overflow-y-auto px-3 py-4"
+        className="flex-1 space-y-6 overflow-y-auto px-3 py-6"
       >
-        <p className="text-sidebar-muted-foreground px-3 pb-2 text-[11px] font-semibold tracking-wider uppercase">
-          Flujo de Planta
-        </p>
-        {navItems.map((item) => {
-          const Icon = ICON_BY_KEY[item.icon];
-          const active = isRouteActive(pathname, item.href);
+        {sections.map((section, sectionIndex) => (
+          <div
+            key={section.title ?? sectionIndex}
+            className={cn(
+              sectionIndex > 0 && "border-sidebar-border border-t pt-5"
+            )}
+          >
+            {section.title ? (
+              <p className="text-sidebar-muted-foreground px-3 pb-2 text-[11px] font-semibold tracking-wider uppercase">
+                {section.title}
+              </p>
+            ) : null}
 
-          return (
-            <Link
-              key={item.href}
-              href={item.href}
-              onClick={onCloseMobile}
-              aria-current={active ? "page" : undefined}
-              className={cn(
-                "focus-visible:outline-sidebar-ring flex items-center gap-3 rounded-md px-3 py-2 text-sm font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2",
-                active
-                  ? "bg-sidebar-primary text-sidebar-primary-foreground"
-                  : "text-sidebar-foreground hover:bg-sidebar-accent hover:text-sidebar-accent-foreground"
-              )}
-            >
-              <Icon className="size-[18px] shrink-0" />
-              <span>{item.label}</span>
-            </Link>
-          );
-        })}
+            <div className="space-y-1">
+              {section.items.map((item) => {
+                const Icon = ICON_BY_KEY[item.icon];
+                const active = isRouteActive(pathname, item.href);
+
+                return (
+                  <Link
+                    key={item.href}
+                    href={item.href}
+                    onClick={onCloseMobile}
+                    aria-current={active ? "page" : undefined}
+                    className={cn(
+                      "focus-visible:outline-sidebar-ring flex items-center gap-3 rounded-md px-3 py-2.5 text-sm font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2",
+                      active
+                        ? "bg-sidebar-accent text-white"
+                        : "text-sidebar-foreground/85 hover:bg-sidebar-accent/70 hover:text-white"
+                    )}
+                  >
+                    <Icon
+                      className={cn(
+                        "size-4 shrink-0",
+                        active
+                          ? "text-primary"
+                          : "text-sidebar-muted-foreground"
+                      )}
+                    />
+                    <span>{item.label}</span>
+                  </Link>
+                );
+              })}
+            </div>
+          </div>
+        ))}
       </nav>
 
-      <div className="border-sidebar-border border-t px-4 py-3">
-        <p className="text-sidebar-foreground text-xs font-medium">
+      <div className="border-sidebar-border border-t px-5 py-4">
+        <p className="text-sidebar-muted-foreground text-[11px] font-semibold tracking-wider uppercase">
           Tubexcol S.A.S.
-        </p>
-        <p className="text-sidebar-muted-foreground text-[11px]">
-          ERP Manufactura PVC · Colombia
         </p>
       </div>
     </div>

@@ -8,6 +8,7 @@ import {
   Search,
   TrendingDown,
 } from "lucide-react";
+import { PipeThumbnail } from "@/components/brand/pipe-thumbnail";
 import { RecipeCard } from "@/components/recipes/recipe-card";
 import { RecipeFormDialog } from "@/components/recipes/recipe-form-dialog";
 import { Badge } from "@/components/ui/badge";
@@ -306,28 +307,36 @@ export function RecipesPanel({
               aria-label={`Recetas de ${group.outputItem.name}`}
               className="space-y-3"
             >
-              <div className="flex flex-col justify-between gap-2 rounded-md border border-slate-200 bg-white px-4 py-3 sm:flex-row sm:items-center">
-                <div>
-                  <div className="flex flex-wrap items-center gap-2">
-                    <span className="font-mono text-xs font-bold text-slate-900">
-                      {group.outputItem.sku}
-                    </span>
-                    <Badge
-                      variant="outline"
-                      className="rounded-md border-slate-200 bg-slate-50 px-2 py-0.5 text-[11px] font-medium text-slate-700"
-                    >
-                      {group.outputItem.categoryName}
-                    </Badge>
-                    <span className="text-xs text-slate-500">
-                      {group.recipes.length}{" "}
-                      {group.recipes.length === 1
-                        ? "fórmula"
-                        : "fórmulas comparables"}
-                    </span>
+              <div className="flex flex-col justify-between gap-3 rounded-md border border-slate-200 bg-white px-4 py-3.5 sm:flex-row sm:items-center">
+                <div className="flex items-center gap-3.5">
+                  <PipeThumbnail
+                    categoryName={group.outputItem.categoryName}
+                    itemName={group.outputItem.name}
+                    sku={group.outputItem.sku}
+                    size="md"
+                  />
+                  <div>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="font-mono text-xs font-bold text-slate-900">
+                        {group.outputItem.sku}
+                      </span>
+                      <Badge
+                        variant="outline"
+                        className="rounded-md border-slate-200 bg-slate-50 px-2 py-0.5 text-[11px] font-medium text-slate-700"
+                      >
+                        {group.outputItem.categoryName}
+                      </Badge>
+                      <span className="text-xs text-slate-500">
+                        {group.recipes.length}{" "}
+                        {group.recipes.length === 1
+                          ? "fórmula"
+                          : "fórmulas comparables"}
+                      </span>
+                    </div>
+                    <h2 className="mt-1 text-base font-semibold text-slate-900">
+                      {group.outputItem.name}
+                    </h2>
                   </div>
-                  <h2 className="mt-1 text-base font-semibold text-slate-900">
-                    {group.outputItem.name}
-                  </h2>
                 </div>
 
                 {data.canViewCosts && group.maxSavingsPerUnitCop ? (

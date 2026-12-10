@@ -51,7 +51,7 @@
 }
 
 :root {
-  /* Identidad corporativa Tubexcol: área de trabajo clara, sidebar industrial oscuro y azul corporativo. */
+  /* Identidad corporativa Tubexcol: base clara #F8FAFC, contenedores blancos #FFFFFF, sidebar oscuro #11151C y azul #0B63B2. */
   --background: #f8fafc;
   --foreground: #0f172a;
   --card: #ffffff;

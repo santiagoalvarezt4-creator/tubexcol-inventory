@@ -10,6 +10,7 @@ import { useRouter } from "next/navigation";
 import { AlertTriangle, CheckCircle2, Loader2, Lock, Plus } from "lucide-react";
 import { toast } from "sonner";
 import { createReservationAction } from "@/actions/reservation.actions";
+import { PipeThumbnail } from "@/components/brand/pipe-thumbnail";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
@@ -196,11 +197,22 @@ export function CreateReservationDialog({
                   );
                   return (
                     <SelectItem key={item.id} value={item.id}>
-                      <span className="font-mono text-xs text-slate-500">
-                        {item.sku}
-                      </span>{" "}
-                      · {item.name} — Libre: {availLabel}{" "}
-                      {UNIT_TYPE_SHORT[item.unitType]}
+                      <span className="inline-flex items-center gap-2">
+                        <PipeThumbnail
+                          itemName={item.name}
+                          sku={item.sku}
+                          itemType={item.itemType}
+                          size="sm"
+                          className="size-6"
+                        />
+                        <span className="font-mono text-xs text-slate-500">
+                          {item.sku}
+                        </span>
+                        <span>
+                          · {item.name} — Libre: {availLabel}{" "}
+                          {UNIT_TYPE_SHORT[item.unitType]}
+                        </span>
+                      </span>
                     </SelectItem>
                   );
                 })}
@@ -211,22 +223,30 @@ export function CreateReservationDialog({
           {selectedItem ? (
             <div className="rounded-md border border-slate-200 bg-slate-50 p-3">
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <div className="flex items-center gap-2">
-                  <span className="text-xs font-semibold text-slate-700">
-                    Disponibilidad en tiempo real
-                  </span>
+                <div className="flex items-center gap-2.5">
+                  <PipeThumbnail
+                    itemName={selectedItem.name}
+                    sku={selectedItem.sku}
+                    itemType={selectedItem.itemType}
+                    size="sm"
+                  />
+                  <div>
+                    <p className="text-xs font-semibold text-slate-900">
+                      {selectedItem.name}
+                    </p>
+                    <p className="font-mono text-[11px] text-slate-500">
+                      {selectedItem.sku}
+                    </p>
+                  </div>
                   {selectedItem.isCustomTube ? (
                     <Badge
                       variant="outline"
-                      className="border-primary/40 bg-primary/10 text-primary text-[11px]"
+                      className="border-slate-200 bg-white text-[11px] text-slate-700"
                     >
                       Tubo Especial
                     </Badge>
                   ) : null}
                 </div>
-                <span className="font-mono text-xs text-slate-500">
-                  {selectedItem.sku}
-                </span>
               </div>
 
               <div className="mt-2 grid grid-cols-3 gap-2 text-xs">

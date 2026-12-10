@@ -18,8 +18,8 @@ async function ProductionPageContent(): Promise<ReactElement> {
   }
 
   const data = await getProductionPageData();
-  const canOperateProduction =
-    user.role === Role.ADMIN || user.role === Role.PRODUCCION;
+  // Únicamente Ingeniería y Producción programa, inicia y cierra turnos; Gerencia supervisa en lectura ejecutiva
+  const canOperateProduction = user.role === Role.PRODUCCION;
 
   return (
     <div className="mx-auto max-w-7xl">

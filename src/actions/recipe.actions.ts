@@ -89,7 +89,7 @@ export async function createRecipeAction(
   rawInput: unknown
 ): Promise<RecipeActionResult<RecipeMutationData>> {
   try {
-    await requireRole([Role.ADMIN, Role.PRODUCCION, Role.CONTABILIDAD]);
+    await requireRole([Role.PRODUCCION]);
 
     const parsed = createRecipeSchema.safeParse(rawInput);
     if (!parsed.success) {
@@ -213,7 +213,7 @@ export async function duplicateRecipeAction(
   rawInput: unknown
 ): Promise<RecipeActionResult<RecipeMutationData>> {
   try {
-    await requireRole([Role.ADMIN, Role.PRODUCCION, Role.CONTABILIDAD]);
+    await requireRole([Role.PRODUCCION]);
 
     const parsed = duplicateRecipeSchema.safeParse(rawInput);
     if (!parsed.success) {
@@ -320,7 +320,7 @@ export async function toggleRecipeActiveAction(
   rawInput: unknown
 ): Promise<RecipeActionResult<ToggleRecipeResultData>> {
   try {
-    await requireRole([Role.ADMIN, Role.PRODUCCION]);
+    await requireRole([Role.PRODUCCION]);
 
     const parsed = toggleRecipeStatusSchema.safeParse(rawInput);
     if (!parsed.success) {

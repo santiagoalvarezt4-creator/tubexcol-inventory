@@ -11,6 +11,7 @@ import {
   X,
 } from "lucide-react";
 import { BarcodeLabelDialog } from "@/components/brand/barcode-label-dialog";
+import { PipeThumbnail } from "@/components/brand/pipe-thumbnail";
 import { LotStatusBadge } from "@/components/inventory/lot-status-badge";
 import { TransferLotDialog } from "@/components/inventory/transfer-lot-dialog";
 import { Badge } from "@/components/ui/badge";
@@ -154,42 +155,50 @@ export function BarcodeScannerBox({
       {match?.kind === "lot" ? (
         <div className="border-primary/40 bg-accent/40 mt-3.5 rounded-md border p-4">
           <div className="flex flex-col justify-between gap-3 lg:flex-row lg:items-center">
-            <div className="space-y-1">
-              <div className="flex flex-wrap items-center gap-2">
-                <Badge
-                  variant="outline"
-                  className="border-primary/30 bg-white font-mono text-xs font-bold text-slate-900"
-                >
-                  LOTE: {match.lot.lotBarcode}
-                </Badge>
-                <LotStatusBadge status={match.lot.status} />
-                {match.lot.item.isCustomTube ? (
+            <div className="flex items-start gap-3.5">
+              <PipeThumbnail
+                itemName={match.lot.item.name}
+                sku={match.lot.item.sku}
+                itemType={match.lot.item.itemType}
+                size="lg"
+              />
+              <div className="space-y-1">
+                <div className="flex flex-wrap items-center gap-2">
                   <Badge
                     variant="outline"
-                    className="rounded-md border-amber-300 bg-amber-50 px-2 py-0.5 text-[11px] font-semibold text-amber-900"
+                    className="border-slate-300 bg-white font-mono text-xs font-bold text-slate-900"
                   >
-                    Tubo Especial
+                    LOTE: {match.lot.lotBarcode}
                   </Badge>
-                ) : null}
-              </div>
+                  <LotStatusBadge status={match.lot.status} />
+                  {match.lot.item.isCustomTube ? (
+                    <Badge
+                      variant="outline"
+                      className="rounded-md border-slate-200 bg-white px-2 py-0.5 text-[11px] font-medium text-slate-700"
+                    >
+                      Tubo Especial
+                    </Badge>
+                  ) : null}
+                </div>
 
-              <h3 className="text-base font-semibold text-slate-900">
-                {match.lot.item.name}
-              </h3>
-              <p className="text-xs text-slate-600">
-                SKU:{" "}
-                <strong className="font-mono text-slate-900">
-                  {match.lot.item.sku}
-                </strong>{" "}
-                · Cantidad en este lote:{" "}
-                <strong className="text-slate-900 tabular-nums">
-                  {formatDecimalQuantity(
-                    match.lot.quantity,
-                    match.lot.item.unitType
-                  )}{" "}
-                  {UNIT_TYPE_SHORT[match.lot.item.unitType]}
-                </strong>
-              </p>
+                <h3 className="text-base font-semibold text-slate-900">
+                  {match.lot.item.name}
+                </h3>
+                <p className="text-xs text-slate-600">
+                  SKU:{" "}
+                  <strong className="font-mono text-slate-900">
+                    {match.lot.item.sku}
+                  </strong>{" "}
+                  · Cantidad en este lote:{" "}
+                  <strong className="text-slate-900 tabular-nums">
+                    {formatDecimalQuantity(
+                      match.lot.quantity,
+                      match.lot.item.unitType
+                    )}{" "}
+                    {UNIT_TYPE_SHORT[match.lot.item.unitType]}
+                  </strong>
+                </p>
+              </div>
             </div>
 
             <div className="flex flex-wrap items-center gap-4 text-xs">
@@ -254,41 +263,50 @@ export function BarcodeScannerBox({
       ) : match?.kind === "item" ? (
         <div className="border-primary/40 bg-accent/40 mt-3.5 rounded-md border p-4">
           <div className="flex flex-col justify-between gap-3 lg:flex-row lg:items-center">
-            <div className="space-y-1">
-              <div className="flex flex-wrap items-center gap-2">
-                <Badge
-                  variant="outline"
-                  className="border-primary/30 bg-white font-mono text-xs font-bold text-slate-900"
-                >
-                  <Package className="size-3" />
-                  ÍTEM: {match.item.barcode}
-                </Badge>
-                <Badge
-                  variant="outline"
-                  className="rounded-md border-slate-300 bg-white text-[11px] font-medium text-slate-700"
-                >
-                  {ITEM_TYPE_LABELS[match.item.itemType]}
-                </Badge>
-                {match.item.isCustomTube ? (
+            <div className="flex items-start gap-3.5">
+              <PipeThumbnail
+                categoryName={match.item.category.name}
+                itemName={match.item.name}
+                sku={match.item.sku}
+                itemType={match.item.itemType}
+                size="lg"
+              />
+              <div className="space-y-1">
+                <div className="flex flex-wrap items-center gap-2">
                   <Badge
                     variant="outline"
-                    className="rounded-md border-amber-300 bg-amber-50 px-2 py-0.5 text-[11px] font-semibold text-amber-900"
+                    className="border-slate-300 bg-white font-mono text-xs font-bold text-slate-900"
                   >
-                    Tubo Especial
+                    <Package className="size-3" />
+                    ÍTEM: {match.item.barcode}
                   </Badge>
-                ) : null}
-              </div>
+                  <Badge
+                    variant="outline"
+                    className="rounded-md border-slate-200 bg-white text-[11px] font-medium text-slate-700"
+                  >
+                    {ITEM_TYPE_LABELS[match.item.itemType]}
+                  </Badge>
+                  {match.item.isCustomTube ? (
+                    <Badge
+                      variant="outline"
+                      className="rounded-md border-slate-200 bg-white px-2 py-0.5 text-[11px] font-medium text-slate-700"
+                    >
+                      Tubo Especial
+                    </Badge>
+                  ) : null}
+                </div>
 
-              <h3 className="text-base font-semibold text-slate-900">
-                {match.item.name}
-              </h3>
-              <p className="text-xs text-slate-600">
-                SKU:{" "}
-                <strong className="font-mono text-slate-900">
-                  {match.item.sku}
-                </strong>{" "}
-                · Categoría: {match.item.category.name}
-              </p>
+                <h3 className="text-base font-semibold text-slate-900">
+                  {match.item.name}
+                </h3>
+                <p className="text-xs text-slate-600">
+                  SKU:{" "}
+                  <strong className="font-mono text-slate-900">
+                    {match.item.sku}
+                  </strong>{" "}
+                  · Categoría: {match.item.category.name}
+                </p>
+              </div>
             </div>
 
             <div className="flex flex-wrap items-center gap-3 text-xs tabular-nums">

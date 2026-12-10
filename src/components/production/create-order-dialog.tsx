@@ -13,6 +13,7 @@ import {
   createProductionOrderAction,
   type ProductionFieldErrors,
 } from "@/actions/production.actions";
+import { PipeThumbnail } from "@/components/brand/pipe-thumbnail";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -188,12 +189,37 @@ export function CreateOrderDialog({
               <SelectContent>
                 {formulatedItems.map((item) => (
                   <SelectItem key={item.id} value={item.id}>
-                    <span className="font-mono text-xs">{item.sku}</span>
-                    <span> — {item.name}</span>
+                    <span className="inline-flex items-center gap-2">
+                      <PipeThumbnail
+                        itemName={item.name}
+                        sku={item.sku}
+                        size="sm"
+                        className="size-6"
+                      />
+                      <span className="font-mono text-xs">{item.sku}</span>
+                      <span>— {item.name}</span>
+                    </span>
                   </SelectItem>
                 ))}
               </SelectContent>
             </Select>
+            {selectedItem ? (
+              <div className="mt-2 flex items-center gap-3 rounded-md border border-slate-200 bg-slate-50/70 p-2.5">
+                <PipeThumbnail
+                  itemName={selectedItem.name}
+                  sku={selectedItem.sku}
+                  size="md"
+                />
+                <div className="min-w-0">
+                  <p className="truncate text-xs font-semibold text-slate-900">
+                    {selectedItem.name}
+                  </p>
+                  <p className="font-mono text-[11px] text-slate-500">
+                    {selectedItem.sku}
+                  </p>
+                </div>
+              </div>
+            ) : null}
             {fieldErrors.itemId?.[0] ? (
               <p className="text-destructive text-xs">
                 {fieldErrors.itemId[0]}

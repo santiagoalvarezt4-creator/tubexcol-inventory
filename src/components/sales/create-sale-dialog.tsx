@@ -16,6 +16,7 @@ import {
 } from "lucide-react";
 import { toast } from "sonner";
 import { createSaleOrderAction } from "@/actions/sales.actions";
+import { PipeThumbnail } from "@/components/brand/pipe-thumbnail";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -399,12 +400,23 @@ export function CreateSaleDialog({
                           <SelectContent>
                             {items.map((item) => (
                               <SelectItem key={item.id} value={item.id}>
-                                {item.sku} · {item.name} (Libre:{" "}
-                                {formatDecimalQuantity(
-                                  item.availableStock,
-                                  item.unitType
-                                )}{" "}
-                                {UNIT_TYPE_SHORT[item.unitType]})
+                                <span className="inline-flex items-center gap-2">
+                                  <PipeThumbnail
+                                    itemName={item.name}
+                                    sku={item.sku}
+                                    itemType={item.itemType}
+                                    size="sm"
+                                    className="size-6"
+                                  />
+                                  <span>
+                                    {item.sku} · {item.name} (Libre:{" "}
+                                    {formatDecimalQuantity(
+                                      item.availableStock,
+                                      item.unitType
+                                    )}{" "}
+                                    {UNIT_TYPE_SHORT[item.unitType]})
+                                  </span>
+                                </span>
                               </SelectItem>
                             ))}
                           </SelectContent>
@@ -464,17 +476,25 @@ export function CreateSaleDialog({
                     </div>
 
                     {diag.item ? (
-                      <div className="mt-2 flex flex-wrap items-center justify-between gap-2 text-xs">
-                        <span className="text-slate-500">
-                          Libre en bodega:{" "}
-                          <span className="font-semibold text-slate-800 tabular-nums">
-                            {formatDecimalQuantity(
-                              diag.item.availableStock,
-                              diag.item.unitType
-                            )}{" "}
-                            {unitShort}
+                      <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 pt-2 text-xs">
+                        <div className="flex items-center gap-2.5">
+                          <PipeThumbnail
+                            itemName={diag.item.name}
+                            sku={diag.item.sku}
+                            itemType={diag.item.itemType}
+                            size="sm"
+                          />
+                          <span className="text-slate-500">
+                            Libre en bodega:{" "}
+                            <span className="font-semibold text-slate-800 tabular-nums">
+                              {formatDecimalQuantity(
+                                diag.item.availableStock,
+                                diag.item.unitType
+                              )}{" "}
+                              {unitShort}
+                            </span>
                           </span>
-                        </span>
+                        </div>
                         {canViewPrices && diag.lineSubtotal !== null ? (
                           <span className="font-medium text-slate-700 tabular-nums">
                             Subtotal: {formatCop(diag.lineSubtotal)}

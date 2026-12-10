@@ -148,7 +148,7 @@ export async function createProductionOrderAction(
   rawInput: unknown
 ): Promise<ProductionActionResult<CreateOrderResultData>> {
   try {
-    const sessionUser = await requireRole([Role.ADMIN, Role.PRODUCCION]);
+    const sessionUser = await requireRole([Role.PRODUCCION]);
 
     const parsed = createProductionOrderSchema.safeParse(rawInput);
     if (!parsed.success) {
@@ -293,7 +293,7 @@ export async function startProductionOrderAction(
   rawInput: unknown
 ): Promise<ProductionActionResult<StartOrderResultData>> {
   try {
-    const sessionUser = await requireRole([Role.ADMIN, Role.PRODUCCION]);
+    const sessionUser = await requireRole([Role.PRODUCCION]);
 
     const parsed = startProductionOrderSchema.safeParse(rawInput);
     if (!parsed.success) {
@@ -447,7 +447,7 @@ export async function completeProductionOrderAction(
   rawInput: unknown
 ): Promise<ProductionActionResult<CompleteOrderResultData>> {
   try {
-    const sessionUser = await requireRole([Role.ADMIN, Role.PRODUCCION]);
+    const sessionUser = await requireRole([Role.PRODUCCION]);
 
     const parsed = completeProductionOrderSchema.safeParse(rawInput);
     if (!parsed.success) {

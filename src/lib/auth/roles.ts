@@ -2,9 +2,9 @@ import { Role } from "../../generated/prisma/enums";
 
 export const ALL_ROLES: readonly Role[] = [
   Role.ADMIN,
+  Role.PRODUCCION,
   Role.LOGISTICA,
   Role.CONTABILIDAD,
-  Role.PRODUCCION,
   Role.BODEGUERO,
   Role.VENTAS,
 ];
@@ -33,66 +33,66 @@ export interface RoleMetadata {
 
 export const ROLE_METADATA: Readonly<Record<Role, RoleMetadata>> = {
   [Role.ADMIN]: {
-    label: "Administrador",
+    label: "Gerencia General",
     shortLabel: "ADMIN",
-    areaLabel: "Gerencia · Total",
+    areaLabel: "Gerencia General",
     scopeSummary:
-      "Acceso total al ERP de planta, costos, ajustes de inventario, máquinas, recetas y usuarios.",
+      "Dirección ejecutiva, auditoría de costos y Kardex, administración de usuarios, catálogo maestro y ajustes críticos.",
     costVisibilityLabel: "Autorizada (costos unitarios y valorización COP)",
     canViewCosts: true,
     canRegisterMovements: true,
     canManageUsers: true,
   },
-  [Role.LOGISTICA]: {
-    label: "Logística",
-    shortLabel: "LOGISTICA",
-    areaLabel: "Báscula · Despachos",
+  [Role.PRODUCCION]: {
+    label: "Ingeniería y Producción",
+    shortLabel: "PRODUCCION",
+    areaLabel: "Ingeniería y Producción",
     scopeSummary:
-      "Valida recepciones de materia prima, gestiona despachos y transporte y ejecuta salidas de ventas.",
+      "Formulación de recetas, programación de máquinas extrusoras, liquidación de turnos y registro de scrap.",
+    costVisibilityLabel: "Restringida por rol (oculto desde servidor)",
+    canViewCosts: false,
+    canRegisterMovements: true,
+    canManageUsers: false,
+  },
+  [Role.LOGISTICA]: {
+    label: "Logística y Báscula",
+    shortLabel: "LOGISTICA",
+    areaLabel: "Logística y Báscula",
+    scopeSummary:
+      "Recepción física de materia prima en báscula, rechazo de cargas dañadas en muelle y gestión de transporte.",
     costVisibilityLabel: "Restringida por rol (oculto desde servidor)",
     canViewCosts: false,
     canRegisterMovements: true,
     canManageUsers: false,
   },
   [Role.CONTABILIDAD]: {
-    label: "Contabilidad",
+    label: "Contabilidad y Costos",
     shortLabel: "CONTABILIDAD",
-    areaLabel: "Compras · Costos COP",
+    areaLabel: "Contabilidad y Costos",
     scopeSummary:
-      "Valida costos y aprueba ingresos de materia prima a almacén; consulta costeo de recetas y valorización.",
+      "Validación de facturas y costos de materia prima para ingreso a almacén, auditoría de márgenes y Kardex.",
     costVisibilityLabel: "Autorizada (costos unitarios y valorización COP)",
     canViewCosts: true,
-    canRegisterMovements: false,
-    canManageUsers: false,
-  },
-  [Role.PRODUCCION]: {
-    label: "Producción",
-    shortLabel: "PRODUCCION",
-    areaLabel: "Extrusión · Recetas",
-    scopeSummary:
-      "Programa y ejecuta órdenes de extrusión por máquina, consumos, producción terminada y scrap.",
-    costVisibilityLabel: "Restringida por rol (oculto desde servidor)",
-    canViewCosts: false,
     canRegisterMovements: true,
     canManageUsers: false,
   },
   [Role.BODEGUERO]: {
-    label: "Bodeguero",
+    label: "Almacén e Inventario",
     shortLabel: "BODEGUERO",
-    areaLabel: "Almacén · Lotes",
+    areaLabel: "Almacén e Inventario",
     scopeSummary:
-      "Recibe físicamente materia prima, ubica lotes en almacén y registra despachos o devoluciones.",
+      "Gestión de lotes físicos, códigos de barras, ubicaciones, reservas en bodega y alistamiento de despachos.",
     costVisibilityLabel: "Restringida por rol (oculto desde servidor)",
     canViewCosts: false,
     canRegisterMovements: true,
     canManageUsers: false,
   },
   [Role.VENTAS]: {
-    label: "Ventas",
+    label: "Comercial y Ventas",
     shortLabel: "VENTAS",
-    areaLabel: "Comercial · Reservas",
+    areaLabel: "Comercial y Ventas",
     scopeSummary:
-      "Consulta stock disponible en tiempo real, crea reservas bloqueadas y órdenes de venta.",
+      "Atención comercial, reservas bloqueadas por cliente, órdenes de venta y devoluciones ligadas por código VTA.",
     costVisibilityLabel: "Restringida por rol (solo precios de venta)",
     canViewCosts: false,
     canRegisterMovements: false,

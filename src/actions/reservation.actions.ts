@@ -176,12 +176,7 @@ export async function createReservationAction(
   rawInput: unknown
 ): Promise<CommercialActionResult<CreateReservationResultData>> {
   try {
-    const sessionUser = await requireRole([
-      Role.ADMIN,
-      Role.VENTAS,
-      Role.BODEGUERO,
-      Role.LOGISTICA,
-    ]);
+    const sessionUser = await requireRole([Role.VENTAS, Role.BODEGUERO]);
 
     const parsed = createReservationSchema.safeParse(rawInput);
     if (!parsed.success) {
@@ -351,16 +346,11 @@ export async function manageReservationAction(
 
     const input = parsed.data;
 
-    // DESPACHAR mueve stock físico (ADMIN, BODEGUERO, LOGISTICA); CANCELAR libera reserva (ADMIN, VENTAS, BODEGUERO, LOGISTICA)
+    // VENTAS y BODEGUERO gestionan reservas; la salida física de despacho la ejecuta BODEGUERO (o VENTAS/BODEGUERO en gestión)
     const sessionUser =
       input.action === "DESPACHAR"
-        ? await requireRole([Role.ADMIN, Role.BODEGUERO, Role.LOGISTICA])
-        : await requireRole([
-            Role.ADMIN,
-            Role.VENTAS,
-            Role.BODEGUERO,
-            Role.LOGISTICA,
-          ]);
+        ? await requireRole([Role.BODEGUERO])
+        : await requireRole([Role.VENTAS, Role.BODEGUERO]);
 
     const result = await prisma.$transaction(async (tx) => {
       const reservationRows = await tx.$queryRaw<unknown[]>`

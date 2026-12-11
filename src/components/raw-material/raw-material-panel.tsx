@@ -1,7 +1,13 @@
 "use client";
 
 import { useMemo, useState, type ReactElement } from "react";
-import { ClipboardCheck, Inbox, Scale, Search, Warehouse } from "lucide-react";
+import {
+  CheckCircle2,
+  ClipboardCheck,
+  Inbox,
+  Search,
+  Warehouse,
+} from "lucide-react";
 import { CreateReceiptDialog } from "@/components/raw-material/create-receipt-dialog";
 import { ReceiptRowActions } from "@/components/raw-material/receipt-action-dialogs";
 import { ReceiptStepTracker } from "@/components/raw-material/receipt-step-tracker";
@@ -50,6 +56,20 @@ function isCostAwareReceipt(
   return "unitCostCop" in receipt && "totalCostCop" in receipt;
 }
 
+function extractRejectionDetail(notes: string | null): string | null {
+  if (!notes) {
+    return null;
+  }
+  const parts = notes
+    .split("|")
+    .map((part) => part.trim())
+    .filter((part) => part.length > 0);
+  const rejectPart = [...parts]
+    .reverse()
+    .find((part) => part.toLowerCase().includes("rechaz"));
+  return rejectPart ?? notes;
+}
+
 export interface RawMaterialPanelProps {
   readonly data: RawMaterialPageData;
   readonly userRole: Role;
@@ -64,12 +84,33 @@ export function RawMaterialPanel({
   const [searchQuery, setSearchQuery] = useState<string>("");
   const [statusFilter, setStatusFilter] = useState<string>(ALL_STATUSES);
 
+  const pendingAccountingTotal =
+    data.pendingAccountingCount + data.pendingLogisticsCount;
+
+  const approvedCount = useMemo(
+    () =>
+      data.receipts.filter((r) => r.status === ReceiptStatus.APROBADO_ALMACEN)
+        .length,
+    [data.receipts]
+  );
+
   const filteredReceipts = useMemo(() => {
     const query = searchQuery.trim().toLowerCase();
 
     return data.receipts.filter((receipt) => {
-      if (statusFilter !== ALL_STATUSES && receipt.status !== statusFilter) {
-        return false;
+      if (statusFilter !== ALL_STATUSES) {
+        if (
+          statusFilter === ReceiptStatus.PENDIENTE_CONTABILIDAD &&
+          receipt.status !== ReceiptStatus.PENDIENTE_CONTABILIDAD &&
+          receipt.status !== ReceiptStatus.PENDIENTE_LOGISTICA
+        ) {
+          return false;
+        } else if (
+          statusFilter !== ReceiptStatus.PENDIENTE_CONTABILIDAD &&
+          receipt.status !== statusFilter
+        ) {
+          return false;
+        }
       }
 
       if (query.length > 0) {
@@ -102,8 +143,9 @@ export function RawMaterialPanel({
             Recepción de Materia Prima
           </h1>
           <p className="mt-1 text-sm text-slate-600">
-            Control en 3 pasos: revisión de báscula (Logística), validación de
-            costo (Contabilidad) e ingreso automático con lote al almacén.
+            Recepción visual por remisión en muelle (Logística), validación de
+            costo en factura (Contabilidad) e ingreso automático con lote al
+            almacén.
           </p>
         </div>
 
@@ -138,34 +180,7 @@ export function RawMaterialPanel({
 
         <div
           className={
-            data.pendingLogisticsCount > 0
-              ? "rounded-md border border-amber-300 bg-white px-4 py-4"
-              : "rounded-md border border-slate-200 bg-white px-4 py-4"
-          }
-        >
-          <div className="flex items-center justify-between">
-            <p className="text-xs font-semibold tracking-wide text-slate-500 uppercase">
-              Pendientes por Revisión Logística
-            </p>
-            <Scale className="size-4 text-amber-600" />
-          </div>
-          <p
-            className={
-              data.pendingLogisticsCount > 0
-                ? "mt-1.5 text-3xl font-bold tracking-tight text-amber-700 tabular-nums"
-                : "mt-1.5 text-3xl font-bold tracking-tight text-slate-900 tabular-nums"
-            }
-          >
-            {formatInteger(data.pendingLogisticsCount)}
-          </p>
-          <p className="mt-1 text-xs text-slate-500">
-            Esperando confirmación física en báscula
-          </p>
-        </div>
-
-        <div
-          className={
-            data.pendingAccountingCount > 0
+            pendingAccountingTotal > 0
               ? "border-primary/40 rounded-md border bg-white px-4 py-4"
               : "rounded-md border border-slate-200 bg-white px-4 py-4"
           }
@@ -178,15 +193,30 @@ export function RawMaterialPanel({
           </div>
           <p
             className={
-              data.pendingAccountingCount > 0
+              pendingAccountingTotal > 0
                 ? "text-primary mt-1.5 text-3xl font-bold tracking-tight tabular-nums"
                 : "mt-1.5 text-3xl font-bold tracking-tight text-slate-900 tabular-nums"
             }
           >
-            {formatInteger(data.pendingAccountingCount)}
+            {formatInteger(pendingAccountingTotal)}
           </p>
           <p className="mt-1 text-xs text-slate-500">
-            Listos para validar costo COP e ingresar a almacén
+            Listos para validar factura COP e ingresar a almacén
+          </p>
+        </div>
+
+        <div className="rounded-md border border-slate-200 bg-white px-4 py-4">
+          <div className="flex items-center justify-between">
+            <p className="text-xs font-semibold tracking-wide text-slate-500 uppercase">
+              Cargados en Almacén
+            </p>
+            <CheckCircle2 className="size-4 text-emerald-600" />
+          </div>
+          <p className="mt-1.5 text-3xl font-bold tracking-tight text-slate-900 tabular-nums">
+            {formatInteger(approvedCount)}
+          </p>
+          <p className="mt-1 text-xs text-slate-500">
+            Ingresos aprobados con lote y registro en Kardex
           </p>
         </div>
       </section>
@@ -214,14 +244,11 @@ export function RawMaterialPanel({
             </SelectTrigger>
             <SelectContent>
               <SelectItem value={ALL_STATUSES}>Todos los estados</SelectItem>
-              <SelectItem value={ReceiptStatus.PENDIENTE_LOGISTICA}>
-                1. Pendiente Logística
-              </SelectItem>
               <SelectItem value={ReceiptStatus.PENDIENTE_CONTABILIDAD}>
-                2. Pendiente Contabilidad
+                Pendiente Contabilidad
               </SelectItem>
               <SelectItem value={ReceiptStatus.APROBADO_ALMACEN}>
-                3. Cargado en Almacén
+                Cargado en Almacén
               </SelectItem>
               <SelectItem value={ReceiptStatus.RECHAZADO}>Rechazado</SelectItem>
             </SelectContent>
@@ -274,96 +301,105 @@ export function RawMaterialPanel({
                 </TableCell>
               </TableRow>
             ) : (
-              filteredReceipts.map((receipt) => (
-                <TableRow
-                  key={receipt.id}
-                  className="border-slate-200 hover:bg-slate-50/80"
-                >
-                  <TableCell className="px-4 py-3.5 align-top">
-                    <p className="font-mono text-xs font-semibold text-slate-900">
-                      {receipt.receiptCode}
-                    </p>
-                    <p className="mt-0.5 text-[11px] text-slate-500 tabular-nums">
-                      {formatColombiaDateTime(receipt.createdAtIso)}
-                    </p>
-                  </TableCell>
+              filteredReceipts.map((receipt) => {
+                const rejectionDetail =
+                  receipt.status === ReceiptStatus.RECHAZADO
+                    ? extractRejectionDetail(receipt.notes)
+                    : null;
 
-                  <TableCell className="max-w-xs px-4 py-3.5 align-top whitespace-normal">
-                    <p className="text-sm font-medium text-slate-900">
-                      {receipt.item.name}
-                    </p>
-                    <p className="mt-0.5 text-xs text-slate-600">
-                      <span className="font-mono text-[11px] text-slate-500">
-                        {receipt.item.sku}
-                      </span>{" "}
-                      · {receipt.supplier.name}
-                    </p>
-                    {receipt.notes ? (
-                      <p
-                        title={receipt.notes}
-                        className="mt-1 line-clamp-2 text-[11px] text-slate-500"
-                      >
-                        {receipt.notes}
+                return (
+                  <TableRow
+                    key={receipt.id}
+                    className="border-slate-200 hover:bg-slate-50/80"
+                  >
+                    <TableCell className="px-4 py-3.5 align-top">
+                      <p className="font-mono text-xs font-semibold text-slate-900">
+                        {receipt.receiptCode}
                       </p>
-                    ) : null}
-                  </TableCell>
-
-                  <TableCell className="px-4 py-3.5 text-right align-top font-semibold text-slate-900 tabular-nums">
-                    {formatDecimalQuantity(
-                      receipt.quantity,
-                      receipt.item.unitType
-                    )}{" "}
-                    <span className="text-xs font-normal text-slate-500">
-                      {UNIT_SHORT_LABEL[receipt.item.unitType]}
-                    </span>
-                  </TableCell>
-
-                  {data.canViewCosts && isCostAwareReceipt(receipt) ? (
-                    <TableCell className="px-4 py-3.5 text-right align-top tabular-nums">
-                      {receipt.unitCostCop === "0.00" ? (
-                        <span className="text-xs text-slate-400">
-                          Por validar
-                        </span>
-                      ) : (
-                        <div>
-                          <p className="text-xs font-medium text-slate-800">
-                            {formatCop(receipt.unitCostCop)} /{" "}
-                            {UNIT_SHORT_LABEL[receipt.item.unitType]}
-                          </p>
-                          <p className="mt-0.5 text-xs font-semibold text-slate-900">
-                            {formatCop(receipt.totalCostCop)}
-                          </p>
-                        </div>
-                      )}
+                      <p className="mt-0.5 text-[11px] text-slate-500 tabular-nums">
+                        {formatColombiaDateTime(receipt.createdAtIso)}
+                      </p>
                     </TableCell>
-                  ) : null}
 
-                  <TableCell className="px-4 py-3.5 align-top whitespace-normal">
-                    <ReceiptStepTracker status={receipt.status} />
-                  </TableCell>
-
-                  <TableCell className="px-4 py-3.5 align-top text-xs text-slate-600">
-                    <p>
-                      <span className="text-slate-400">Recibió:</span>{" "}
-                      {receipt.receivedBy.name}
-                    </p>
-                    {receipt.validatedBy ? (
-                      <p className="mt-0.5">
-                        <span className="text-slate-400">Validó:</span>{" "}
-                        {receipt.validatedBy.name}
+                    <TableCell className="max-w-xs px-4 py-3.5 align-top whitespace-normal">
+                      <p className="text-sm font-medium text-slate-900">
+                        {receipt.item.name}
                       </p>
-                    ) : null}
-                  </TableCell>
+                      <p className="mt-0.5 text-xs text-slate-600">
+                        <span className="font-mono text-[11px] text-slate-500">
+                          {receipt.item.sku}
+                        </span>{" "}
+                        · {receipt.supplier.name}
+                      </p>
+                      {receipt.notes ? (
+                        <p className="mt-1 text-[11px] leading-snug wrap-break-word whitespace-normal text-slate-500">
+                          {receipt.notes}
+                        </p>
+                      ) : null}
+                    </TableCell>
 
-                  <TableCell className="px-4 py-3.5 text-right align-top">
-                    <ReceiptRowActions
-                      receipt={receipt}
-                      userRole={userRole}
-                      locations={data.locations}
-                    />
-                  </TableCell>
-                </TableRow>
-              ))
+                    <TableCell className="px-4 py-3.5 text-right align-top font-semibold text-slate-900 tabular-nums">
+                      {formatDecimalQuantity(
+                        receipt.quantity,
+                        receipt.item.unitType
+                      )}{" "}
+                      <span className="text-xs font-normal text-slate-500">
+                        {UNIT_SHORT_LABEL[receipt.item.unitType]}
+                      </span>
+                    </TableCell>
+
+                    {data.canViewCosts && isCostAwareReceipt(receipt) ? (
+                      <TableCell className="px-4 py-3.5 text-right align-top tabular-nums">
+                        {receipt.unitCostCop === "0.00" ? (
+                          <span className="text-xs text-slate-400">
+                            Por validar
+                          </span>
+                        ) : (
+                          <div>
+                            <p className="text-xs font-medium text-slate-800">
+                              {formatCop(receipt.unitCostCop)} /{" "}
+                              {UNIT_SHORT_LABEL[receipt.item.unitType]}
+                            </p>
+                            <p className="mt-0.5 text-xs font-semibold text-slate-900">
+                              {formatCop(receipt.totalCostCop)}
+                            </p>
+                          </div>
+                        )}
+                      </TableCell>
+                    ) : null}
+
+                    <TableCell className="max-w-sm px-4 py-3.5 align-top whitespace-normal">
+                      <ReceiptStepTracker status={receipt.status} />
+                      {rejectionDetail ? (
+                        <p className="mt-1 text-xs leading-snug wrap-break-word whitespace-normal text-red-700">
+                          {rejectionDetail}
+                        </p>
+                      ) : null}
+                    </TableCell>
+
+                    <TableCell className="px-4 py-3.5 align-top text-xs text-slate-600">
+                      <p>
+                        <span className="text-slate-400">Recibió:</span>{" "}
+                        {receipt.receivedBy.name}
+                      </p>
+                      {receipt.validatedBy ? (
+                        <p className="mt-0.5">
+                          <span className="text-slate-400">Validó:</span>{" "}
+                          {receipt.validatedBy.name}
+                        </p>
+                      ) : null}
+                    </TableCell>
+
+                    <TableCell className="px-4 py-3.5 text-right align-top">
+                      <ReceiptRowActions
+                        receipt={receipt}
+                        userRole={userRole}
+                        locations={data.locations}
+                      />
+                    </TableCell>
+                  </TableRow>
+                );
+              })
             )}
           </TableBody>
         </Table>
@@ -381,7 +417,7 @@ export function RawMaterialPanel({
             recepciones
           </span>
           <span>
-            Flujo obligatorio: Logística → Contabilidad → Almacén (Kardex
+            Flujo directo: Recepción en Muelle → Contabilidad → Almacén (Kardex
             ENTRADA_MP)
           </span>
         </div>

@@ -200,9 +200,8 @@ export async function createRawMaterialReceiptAction(
       };
     }
 
-    // Únicamente LOGISTICA registra llegadas físicas (en espera de báscula o listas para Contabilidad).
-    const resolvedStatus: ReceiptStatus =
-      input.initialStatus ?? ReceiptStatus.PENDIENTE_CONTABILIDAD;
+    // Recepción visual directa por remisión: pasa directo a PENDIENTE_CONTABILIDAD sin paso intermedio de pesaje.
+    const resolvedStatus: ReceiptStatus = ReceiptStatus.PENDIENTE_CONTABILIDAD;
 
     const formattedNotesParts: string[] = [];
     if (input.referenceDoc) {
@@ -245,14 +244,9 @@ export async function createRawMaterialReceiptAction(
     revalidatePath("/dashboard/materia-prima");
     revalidatePath("/dashboard");
 
-    const nextStepText =
-      created.status === ReceiptStatus.PENDIENTE_CONTABILIDAD
-        ? "enviado a Validación de Contabilidad"
-        : "en espera de Revisión de Logística";
-
     return {
       ok: true,
-      message: `Ingreso ${created.receiptCode} registrado (${nextStepText}).`,
+      message: `Ingreso ${created.receiptCode} registrado y enviado a Validación de Contabilidad.`,
       data: created,
     };
   } catch (error: unknown) {
@@ -303,74 +297,10 @@ export async function advanceReceiptStepAction(
     const input = parsed.data;
 
     if (input.stepAction === "CONFIRM_LOGISTICS") {
-      const sessionUser = await requireRole([Role.LOGISTICA]);
-
-      const updated = await prisma.$transaction(async (tx) => {
-        const rows = await tx.$queryRaw<unknown[]>`
-          SELECT id, receipt_code, item_id, supplier_id, quantity, status, notes
-          FROM raw_material_receipts
-          WHERE id = ${input.receiptId}::uuid
-          FOR UPDATE
-        `;
-
-        const firstRow = rows[0];
-        if (!firstRow) {
-          throw new ReceiptDomainError("La recepción seleccionada no existe.");
-        }
-        const receipt = lockedReceiptRowSchema.parse(firstRow);
-
-        if (receipt.status !== ReceiptStatus.PENDIENTE_LOGISTICA) {
-          throw new ReceiptDomainError(
-            `La recepción ${receipt.receipt_code} ya no está pendiente de revisión logística.`
-          );
-        }
-
-        const item = await tx.item.findUniqueOrThrow({
-          where: { id: receipt.item_id },
-          select: { unitType: true },
-        });
-
-        let finalQuantity = new Prisma.Decimal(receipt.quantity.toString());
-        if (input.verifiedQuantity) {
-          if (!isValidQuantityForUnit(input.verifiedQuantity, item.unitType)) {
-            throw new ReceiptDomainError(
-              "La cantidad confirmada en báscula debe ser un número entero para esta unidad."
-            );
-          }
-          finalQuantity = new Prisma.Decimal(input.verifiedQuantity);
-        }
-
-        const logisticsNote = input.notes
-          ? `Logística (${sessionUser.name}): ${input.notes}`
-          : `Báscula confirmada por ${sessionUser.name}`;
-
-        return tx.rawMaterialReceipt.update({
-          where: { id: receipt.id },
-          data: {
-            quantity: finalQuantity,
-            status: ReceiptStatus.PENDIENTE_CONTABILIDAD,
-            validatedById: sessionUser.userId,
-            notes: appendNote(receipt.notes, logisticsNote),
-          },
-          select: {
-            id: true,
-            receiptCode: true,
-            status: true,
-          },
-        });
-      });
-
-      revalidatePath("/dashboard/materia-prima");
-      revalidatePath("/dashboard");
-
       return {
-        ok: true,
-        message: `${updated.receiptCode} confirmado en báscula y enviado a Contabilidad.`,
-        data: {
-          receiptId: updated.id,
-          receiptCode: updated.receiptCode,
-          status: updated.status,
-        },
+        ok: false,
+        error:
+          "La recepción pasa directamente a validación de Contabilidad con la cantidad de la remisión.",
       };
     }
 
@@ -391,7 +321,10 @@ export async function advanceReceiptStepAction(
         }
         const receipt = lockedReceiptRowSchema.parse(firstReceiptRow);
 
-        if (receipt.status !== ReceiptStatus.PENDIENTE_CONTABILIDAD) {
+        if (
+          receipt.status !== ReceiptStatus.PENDIENTE_CONTABILIDAD &&
+          receipt.status !== ReceiptStatus.PENDIENTE_LOGISTICA
+        ) {
           throw new ReceiptDomainError(
             `La recepción ${receipt.receipt_code} no está lista para aprobación contable.`
           );

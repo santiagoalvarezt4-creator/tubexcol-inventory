@@ -2,7 +2,7 @@ import { Suspense, type ReactElement } from "react";
 import { redirect } from "next/navigation";
 import { KardexTable } from "@/components/kardex/kardex-table";
 import { Role } from "@/generated/prisma/enums";
-import { canRoleAccessPath } from "@/lib/auth/roles";
+import { canRoleAccessPath, canRoleViewCosts } from "@/lib/auth/roles";
 import { getCurrentUser } from "@/lib/auth/session";
 import { getKardexPageData } from "@/lib/queries/kardex.queries";
 
@@ -17,14 +17,19 @@ async function KardexPageContent(): Promise<ReactElement> {
     redirect("/dashboard");
   }
 
-  const data = await getKardexPageData();
+  const data = await getKardexPageData(user.role);
 
   // Regla estricta (AGENTS.md §3): únicamente ADMIN registra ajustes manuales de inventario
   const canRegisterAdjustment = user.role === Role.ADMIN;
+  const canExportWorldOffice = canRoleViewCosts(user.role);
 
   return (
     <div className="mx-auto max-w-7xl">
-      <KardexTable data={data} canRegisterAdjustment={canRegisterAdjustment} />
+      <KardexTable
+        data={data}
+        canRegisterAdjustment={canRegisterAdjustment}
+        canExportWorldOffice={canExportWorldOffice}
+      />
     </div>
   );
 }

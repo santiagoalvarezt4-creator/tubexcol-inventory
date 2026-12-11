@@ -18,20 +18,15 @@ interface FlowStep {
 function getStepsForStatus(status: ReceiptStatus): readonly FlowStep[] {
   switch (status) {
     case ReceiptStatus.PENDIENTE_LOGISTICA:
-      return [
-        { number: 1, label: "Revisión Logística", state: "current" },
-        { number: 2, label: "Validación Contabilidad", state: "pending" },
-        { number: 3, label: "Cargado en Almacén", state: "pending" },
-      ];
     case ReceiptStatus.PENDIENTE_CONTABILIDAD:
       return [
-        { number: 1, label: "Revisión Logística", state: "done" },
+        { number: 1, label: "Recibido en Muelle", state: "done" },
         { number: 2, label: "Validación Contabilidad", state: "current" },
         { number: 3, label: "Cargado en Almacén", state: "pending" },
       ];
     case ReceiptStatus.APROBADO_ALMACEN:
       return [
-        { number: 1, label: "Revisión Logística", state: "done" },
+        { number: 1, label: "Recibido en Muelle", state: "done" },
         { number: 2, label: "Validación Contabilidad", state: "done" },
         { number: 3, label: "Cargado en Almacén", state: "done" },
       ];

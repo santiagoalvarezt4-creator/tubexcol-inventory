@@ -7,6 +7,8 @@ import {
   LotStatus,
   MovementType,
   Prisma,
+  ProductionOrderStatus,
+  ReservationStatus,
   Role,
 } from "../generated/prisma/client";
 import { canRoleViewCosts } from "../lib/auth/roles";
@@ -18,6 +20,7 @@ import {
 import { prisma } from "../lib/prisma";
 import {
   createItemSchema,
+  toggleItemActiveSchema,
   transferLotStatusSchema,
 } from "../validations/inventory.schema";
 import { isValidQuantityForUnit } from "../validations/raw-material.schema";
@@ -377,6 +380,133 @@ export async function updateLotPhysicalStateAction(
     return {
       ok: false,
       error: "No fue posible actualizar el estado físico del lote.",
+    };
+  }
+}
+
+export interface ToggleItemActiveResultData {
+  readonly id: string;
+  readonly sku: string;
+  readonly active: boolean;
+}
+
+export async function toggleItemActiveAction(
+  rawInput: unknown
+): Promise<InventoryActionResult<ToggleItemActiveResultData>> {
+  try {
+    await requireRole([Role.ADMIN, Role.PRODUCCION, Role.BODEGUERO]);
+
+    const parsed = toggleItemActiveSchema.safeParse(rawInput);
+    if (!parsed.success) {
+      return {
+        ok: false,
+        error: "Solicitud inválida para cambiar el estado del producto.",
+        fieldErrors: z.flattenError(parsed.error).fieldErrors,
+      };
+    }
+
+    const input = parsed.data;
+    const zero = new Prisma.Decimal("0.000");
+
+    const updated = await prisma.$transaction(async (tx) => {
+      const itemRows = await tx.$queryRaw<unknown[]>`
+        SELECT id, sku, current_stock
+        FROM items
+        WHERE id = ${input.itemId}::uuid
+        FOR UPDATE
+      `;
+
+      const firstItemRow = itemRows[0];
+      if (!firstItemRow) {
+        throw new InventoryDomainError("El ítem seleccionado no existe.");
+      }
+
+      const lockedItem = lockedItemRowSchema.parse(firstItemRow);
+      const currentStock = new Prisma.Decimal(
+        lockedItem.current_stock.toString()
+      );
+
+      if (!input.active) {
+        if (currentStock.comparedTo(zero) > 0) {
+          throw new InventoryDomainError(
+            "No se puede desactivar: aún hay existencias físicas en almacén"
+          );
+        }
+
+        const [activeReservationsCount, activeOrdersCount] = await Promise.all([
+          tx.stockReservation.count({
+            where: {
+              itemId: lockedItem.id,
+              status: ReservationStatus.ACTIVA_BLOQUEADA,
+            },
+          }),
+          tx.productionOrder.count({
+            where: {
+              status: {
+                in: [
+                  ProductionOrderStatus.PROGRAMADA,
+                  ProductionOrderStatus.EN_PROCESO,
+                ],
+              },
+              OR: [
+                { itemId: lockedItem.id },
+                {
+                  recipe: {
+                    ingredients: {
+                      some: { materialItemId: lockedItem.id },
+                    },
+                  },
+                },
+              ],
+            },
+          }),
+        ]);
+
+        if (activeReservationsCount > 0) {
+          throw new InventoryDomainError(
+            "No se puede desactivar: el ítem tiene reservas activas bloqueadas."
+          );
+        }
+
+        if (activeOrdersCount > 0) {
+          throw new InventoryDomainError(
+            "No se puede desactivar: tiene órdenes de producción programadas o en proceso."
+          );
+        }
+      }
+
+      return tx.item.update({
+        where: { id: lockedItem.id },
+        data: { active: input.active },
+        select: { id: true, sku: true, active: true },
+      });
+    });
+
+    revalidatePath("/dashboard/inventario");
+    revalidatePath("/dashboard/materia-prima");
+    revalidatePath("/dashboard/recetas");
+    revalidatePath("/dashboard/produccion");
+    revalidatePath("/dashboard/reservas");
+    revalidatePath("/dashboard/ventas");
+    revalidatePath("/dashboard/kardex");
+    revalidatePath("/dashboard");
+
+    return {
+      ok: true,
+      message: updated.active
+        ? `Ítem ${updated.sku} reactivado en el catálogo.`
+        : `Ítem ${updated.sku} descontinuado en el catálogo.`,
+      data: updated,
+    };
+  } catch (error: unknown) {
+    if (error instanceof AuthError || error instanceof InventoryDomainError) {
+      return { ok: false, error: error.message };
+    }
+
+    console.error("Error en toggleItemActiveAction:", error);
+    return {
+      ok: false,
+      error: "No fue posible cambiar el estado del ítem.",
     };
   }
 }

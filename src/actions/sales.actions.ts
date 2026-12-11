@@ -6,6 +6,7 @@ import {
   LotStatus,
   MovementType,
   Prisma,
+  ProductionOrderStatus,
   Role,
   SaleOrderStatus,
   ThirdPartyType,
@@ -13,6 +14,8 @@ import {
 } from "../generated/prisma/client";
 import { canRoleViewSalePrices } from "../lib/auth/roles";
 import { AuthError, requireRole } from "../lib/auth/session";
+import { formatDecimalQuantity } from "../lib/format";
+import { UNIT_TYPE_SHORT } from "../lib/inventory/constants";
 import { prisma } from "../lib/prisma";
 import {
   advanceSaleStatusSchema,
@@ -39,6 +42,13 @@ const lockedItemRowSchema = z.object({
   current_stock: decimalValueSchema,
   reserved_stock: decimalValueSchema,
   active: z.boolean(),
+});
+
+const lockedLotFifoRowSchema = z.object({
+  id: z.uuid(),
+  lot_barcode: z.string(),
+  location_id: z.uuid(),
+  quantity: decimalValueSchema,
 });
 
 const lockedSaleOrderRowSchema = z.object({
@@ -109,6 +119,30 @@ async function generateNextSaleCode(
   return `${prefix}${String(nextNumber).padStart(4, "0")}`;
 }
 
+async function generateNextProductionOrderCode(
+  tx: Prisma.TransactionClient
+): Promise<string> {
+  const year = getColombiaYear();
+  const prefix = `OP-${year}-`;
+
+  const latest = await tx.productionOrder.findFirst({
+    where: { orderCode: { startsWith: prefix } },
+    select: { orderCode: true },
+    orderBy: { orderCode: "desc" },
+  });
+
+  let nextNumber = 1;
+  if (latest) {
+    const suffix = latest.orderCode.slice(prefix.length);
+    const parsed = Number.parseInt(suffix, 10);
+    if (Number.isInteger(parsed) && parsed > 0) {
+      nextNumber = parsed + 1;
+    }
+  }
+
+  return `${prefix}${String(nextNumber).padStart(4, "0")}`;
+}
+
 async function resolveLocationId(
   tx: Prisma.TransactionClient,
   preferredName: string
@@ -130,10 +164,130 @@ async function resolveLocationId(
   return fallback.id;
 }
 
+interface DeductFifoParams {
+  readonly itemId: string;
+  readonly initialPhysicalStock: Prisma.Decimal;
+  readonly quantityToTake: Prisma.Decimal;
+  readonly fallbackLocationId: string;
+  readonly userId: string;
+  readonly clientId: string;
+  readonly saleOrderId: string;
+  readonly saleCode: string;
+  readonly noteDetail: string;
+}
+
+/**
+ * Descuenta `quantityToTake` primero de los lotes físicos `EN_ALMACEN` en orden FIFO
+ * (del más antiguo al más reciente), registrando los movimientos `VENTA_SALIDA` en Kardex
+ * y actualizando `Item.currentStock` atómicamente.
+ */
+async function deductFromWarehouseLotsFifo(
+  tx: Prisma.TransactionClient,
+  params: DeductFifoParams
+): Promise<Prisma.Decimal> {
+  const zero = new Prisma.Decimal(0);
+  if (params.quantityToTake.comparedTo(zero) <= 0) {
+    return params.initialPhysicalStock;
+  }
+
+  const rawLots = await tx.$queryRaw<unknown[]>`
+    SELECT id, lot_barcode, location_id, quantity
+    FROM inventory_lots
+    WHERE item_id = ${params.itemId}::uuid
+      AND status = 'EN_ALMACEN'::"LotStatus"
+      AND quantity > 0
+    ORDER BY created_at ASC, id ASC
+    FOR UPDATE
+  `;
+
+  let remaining = params.quantityToTake;
+  let runningStock = params.initialPhysicalStock;
+
+  for (const rawLot of rawLots) {
+    if (remaining.comparedTo(zero) <= 0) {
+      break;
+    }
+    const lot = lockedLotFifoRowSchema.parse(rawLot);
+    const lotQty = new Prisma.Decimal(lot.quantity.toString());
+    if (lotQty.comparedTo(zero) <= 0) {
+      continue;
+    }
+
+    const deductFromLot =
+      lotQty.comparedTo(remaining) <= 0 ? lotQty : remaining;
+    const nextLotQty = lotQty.sub(deductFromLot);
+    const nextLotStatus =
+      nextLotQty.comparedTo(zero) === 0
+        ? LotStatus.DESPACHADO
+        : LotStatus.EN_ALMACEN;
+
+    await tx.inventoryLot.update({
+      where: { id: lot.id },
+      data: {
+        quantity: nextLotQty,
+        status: nextLotStatus,
+      },
+    });
+
+    const nextRunningStock = runningStock.sub(deductFromLot);
+
+    await tx.inventoryMovement.create({
+      data: {
+        itemId: params.itemId,
+        userId: params.userId,
+        locationId: lot.location_id,
+        thirdPartyId: params.clientId,
+        lotId: lot.id,
+        saleOrderId: params.saleOrderId,
+        type: MovementType.VENTA_SALIDA,
+        quantity: deductFromLot,
+        previousStock: runningStock,
+        newStock: nextRunningStock,
+        referenceDoc: params.saleCode,
+        notes: `${params.noteDetail} · Lote FIFO ${lot.lot_barcode}.`,
+      },
+    });
+
+    runningStock = nextRunningStock;
+    remaining = remaining.sub(deductFromLot);
+  }
+
+  // Si existía saldo general disponible sin lote físico asignado, descuenta el remanente
+  if (remaining.comparedTo(zero) > 0) {
+    const nextRunningStock = runningStock.sub(remaining);
+
+    await tx.inventoryMovement.create({
+      data: {
+        itemId: params.itemId,
+        userId: params.userId,
+        locationId: params.fallbackLocationId,
+        thirdPartyId: params.clientId,
+        saleOrderId: params.saleOrderId,
+        type: MovementType.VENTA_SALIDA,
+        quantity: remaining,
+        previousStock: runningStock,
+        newStock: nextRunningStock,
+        referenceDoc: params.saleCode,
+        notes: `${params.noteDetail}.`,
+      },
+    });
+
+    runningStock = nextRunningStock;
+  }
+
+  await tx.item.update({
+    where: { id: params.itemId },
+    data: { currentStock: runningStock },
+  });
+
+  return runningStock;
+}
+
 export interface CreateSaleResultData {
   readonly id: string;
   readonly saleCode: string;
   readonly status: SaleOrderStatus;
+  readonly createdProductionOrders: readonly string[];
 }
 
 export async function createSaleOrderAction(
@@ -171,6 +325,7 @@ export async function createSaleOrderAction(
     }
 
     const result = await prisma.$transaction(async (tx) => {
+      const zero = new Prisma.Decimal(0);
       const sortedItemIds = Array.from(
         new Set(input.items.map((line) => line.itemId))
       ).sort();
@@ -203,7 +358,7 @@ export async function createSaleOrderAction(
         const locked = lockedItemRowSchema.parse(row);
         if (!locked.active) {
           throw new SalesDomainError(
-            `El producto ${locked.sku} está inactivo y no puede venderse.`
+            `El producto ${locked.sku} está descontinuado y no puede venderse.`
           );
         }
 
@@ -216,6 +371,21 @@ export async function createSaleOrderAction(
           reservedStock: new Prisma.Decimal(locked.reserved_stock.toString()),
         });
       }
+
+      const linePlans: {
+        readonly item: {
+          id: string;
+          sku: string;
+          name: string;
+          unitType: UnitType;
+          currentStock: Prisma.Decimal;
+          reservedStock: Prisma.Decimal;
+        };
+        readonly requestedQty: Prisma.Decimal;
+        readonly takenQty: Prisma.Decimal;
+        readonly missingQty: Prisma.Decimal;
+        readonly unitPrice: Prisma.Decimal;
+      }[] = [];
 
       for (const line of input.items) {
         const item = lockedItemsMap.get(line.itemId);
@@ -230,28 +400,47 @@ export async function createSaleOrderAction(
           );
         }
 
-        if (!input.pendingProduction) {
-          const qty = new Prisma.Decimal(line.quantitySold);
-          const available = item.currentStock.sub(item.reservedStock);
-          if (available.comparedTo(qty) < 0) {
-            throw new SalesDomainError(
-              `Stock disponible insuficiente para ${item.sku} (${item.name}). Disponible libre: ${available.toFixed(3)}, solicitado: ${qty.toFixed(3)}.`
-            );
-          }
-        }
+        const requestedQty = new Prisma.Decimal(line.quantitySold);
+        const rawAvailable = item.currentStock.sub(item.reservedStock);
+        const availableQty =
+          rawAvailable.comparedTo(zero) > 0 ? rawAvailable : zero;
+
+        const takenQty = input.pendingProduction
+          ? zero
+          : requestedQty.comparedTo(availableQty) <= 0
+            ? requestedQty
+            : availableQty;
+        const missingQty = requestedQty.sub(takenQty);
+
+        const unitPrice = allowPrices
+          ? new Prisma.Decimal(line.unitPrice)
+          : new Prisma.Decimal("0.00");
+
+        linePlans.push({
+          item,
+          requestedQty,
+          takenQty,
+          missingQty,
+          unitPrice,
+        });
       }
 
-      const saleCode = await generateNextSaleCode(tx);
-      const initialStatus = input.pendingProduction
+      const hasAnyMissing = linePlans.some(
+        (plan) => plan.missingQty.comparedTo(zero) > 0
+      );
+      const initialStatus = hasAnyMissing
         ? SaleOrderStatus.PENDIENTE_PRODUCCION
         : SaleOrderStatus.LISTO_ALMACEN;
+
+      const commitmentDate = parseCommitmentDate(input.commitmentDate);
+      const saleCode = await generateNextSaleCode(tx);
 
       const saleOrder = await tx.saleOrder.create({
         data: {
           saleCode,
           clientId: client.id,
           status: initialStatus,
-          commitmentDate: parseCommitmentDate(input.commitmentDate),
+          commitmentDate,
           createdById: sessionUser.userId,
           notes: input.notes ?? null,
         },
@@ -259,69 +448,133 @@ export async function createSaleOrderAction(
       });
 
       const dispatchLocationId = await resolveLocationId(tx, "Zona Despachos");
+      const breakdownNotes: string[] = [];
+      const createdProductionOrders: string[] = [];
 
-      for (const line of input.items) {
-        const item = lockedItemsMap.get(line.itemId);
-        if (!item) {
-          continue;
-        }
-        const qty = new Prisma.Decimal(line.quantitySold);
-        const unitPrice = allowPrices
-          ? new Prisma.Decimal(line.unitPrice)
-          : new Prisma.Decimal("0.00");
+      // Seleccionar máquina extrusora activa preferente (libre primero) si hay faltantes
+      const preferredMachine = hasAnyMissing
+        ? ((await tx.machine.findFirst({
+            where: { active: true, currentItemId: null },
+            select: { id: true, code: true },
+            orderBy: { code: "asc" },
+          })) ??
+          (await tx.machine.findFirst({
+            where: { active: true },
+            select: { id: true, code: true },
+            orderBy: { code: "asc" },
+          })))
+        : null;
 
+      for (const plan of linePlans) {
         await tx.saleOrderItem.create({
           data: {
             saleOrderId: saleOrder.id,
-            itemId: item.id,
-            quantitySold: qty,
+            itemId: plan.item.id,
+            quantitySold: plan.requestedQty,
             quantityReturned: new Prisma.Decimal("0.000"),
-            unitPrice,
+            unitPrice: plan.unitPrice,
           },
         });
 
-        if (!input.pendingProduction) {
-          const previousStock = item.currentStock;
-          const newStock = previousStock.sub(qty);
-          item.currentStock = newStock;
-
-          await tx.item.update({
-            where: { id: item.id },
-            data: { currentStock: newStock },
+        if (plan.takenQty.comparedTo(zero) > 0) {
+          plan.item.currentStock = await deductFromWarehouseLotsFifo(tx, {
+            itemId: plan.item.id,
+            initialPhysicalStock: plan.item.currentStock,
+            quantityToTake: plan.takenQty,
+            fallbackLocationId: dispatchLocationId,
+            userId: sessionUser.userId,
+            clientId: client.id,
+            saleOrderId: saleOrder.id,
+            saleCode: saleOrder.saleCode,
+            noteDetail: `Alistamiento de venta ${saleOrder.saleCode} para ${client.name}`,
           });
+        }
 
-          await tx.inventoryMovement.create({
-            data: {
-              itemId: item.id,
-              userId: sessionUser.userId,
-              locationId: dispatchLocationId,
-              thirdPartyId: client.id,
-              saleOrderId: saleOrder.id,
-              type: MovementType.VENTA_SALIDA,
-              quantity: qty,
-              previousStock,
-              newStock,
-              referenceDoc: saleOrder.saleCode,
-              notes: `Alistamiento de venta ${saleOrder.saleCode} para ${client.name}.`,
+        if (plan.missingQty.comparedTo(zero) > 0) {
+          const unitShort = UNIT_TYPE_SHORT[plan.item.unitType];
+          const takenText = formatDecimalQuantity(
+            plan.takenQty.toFixed(3),
+            plan.item.unitType
+          );
+          const missingText = formatDecimalQuantity(
+            plan.missingQty.toFixed(3),
+            plan.item.unitType
+          );
+
+          const activeRecipe = await tx.recipe.findFirst({
+            where: {
+              outputItemId: plan.item.id,
+              active: true,
             },
+            select: { id: true, code: true },
+            orderBy: { createdAt: "asc" },
           });
+
+          if (activeRecipe && preferredMachine) {
+            const orderCode = await generateNextProductionOrderCode(tx);
+
+            await tx.productionOrder.create({
+              data: {
+                orderCode,
+                itemId: plan.item.id,
+                recipeId: activeRecipe.id,
+                machineId: preferredMachine.id,
+                targetQuantity: plan.missingQty,
+                producedQuantity: new Prisma.Decimal("0.000"),
+                scrapQuantityKg: new Prisma.Decimal("0.000"),
+                status: ProductionOrderStatus.PROGRAMADA,
+                commitmentDate,
+                operatorId: sessionUser.userId,
+                notes: `Generada automáticamente por faltante de venta ${saleOrder.saleCode} (${client.name}).`,
+              },
+            });
+
+            createdProductionOrders.push(orderCode);
+            breakdownNotes.push(
+              `${plan.item.sku}: tomadas ${takenText} ${unitShort} de bodega; ${missingText} ${unitShort} enviadas a producción (${orderCode})`
+            );
+          } else {
+            breakdownNotes.push(
+              `${plan.item.sku}: tomadas ${takenText} ${unitShort} de bodega; ${missingText} ${unitShort} pendientes de producción (asignar receta en Ingeniería)`
+            );
+          }
         }
       }
 
-      return saleOrder;
+      if (breakdownNotes.length > 0) {
+        await tx.saleOrder.update({
+          where: { id: saleOrder.id },
+          data: {
+            notes: appendNote(input.notes ?? null, breakdownNotes.join(" · ")),
+          },
+        });
+      }
+
+      return {
+        id: saleOrder.id,
+        saleCode: saleOrder.saleCode,
+        status: saleOrder.status,
+        createdProductionOrders,
+      };
     });
 
     revalidatePath("/dashboard/ventas");
+    revalidatePath("/dashboard/produccion");
     revalidatePath("/dashboard/inventario");
     revalidatePath("/dashboard/kardex");
     revalidatePath("/dashboard");
+
+    const opSummary =
+      result.createdProductionOrders.length > 0
+        ? ` · Orden ${result.createdProductionOrders.join(", ")} programada.`
+        : "";
 
     return {
       ok: true,
       message:
         result.status === SaleOrderStatus.PENDIENTE_PRODUCCION
-          ? `Pedido ${result.saleCode} creado como Pendiente de Producción (sin descuento de stock aún).`
-          : `Venta ${result.saleCode} registrada y stock descontado (Listo en Almacén).`,
+          ? `Venta ${result.saleCode} registrada: disponible tomado de bodega y faltante enviado a producción${opSummary}`
+          : `Venta ${result.saleCode} registrada y lotes descontados en almacén.`,
       data: result,
     };
   } catch (error: unknown) {
@@ -371,6 +624,7 @@ export async function advanceSaleStatusAction(
     const input = parsed.data;
 
     const updated = await prisma.$transaction(async (tx) => {
+      const zero = new Prisma.Decimal(0);
       const orderRows = await tx.$queryRaw<unknown[]>`
         SELECT id, sale_code, client_id, status, notes
         FROM sale_orders
@@ -391,15 +645,31 @@ export async function advanceSaleStatusAction(
         );
       }
 
-      // Si viene de PENDIENTE_PRODUCCION -> LISTO_ALMACEN, descontar stock disponible ahora
+      // Al pasar de PENDIENTE_PRODUCCION -> LISTO_ALMACEN, descuenta únicamente el saldo faltante
+      // (respetando las unidades ya tomadas de bodega al crear la venta).
       if (
         order.status === SaleOrderStatus.PENDIENTE_PRODUCCION &&
         input.nextStatus === SaleOrderStatus.LISTO_ALMACEN
       ) {
-        const orderLines = await tx.saleOrderItem.findMany({
-          where: { saleOrderId: order.id },
-          select: { itemId: true, quantitySold: true },
-        });
+        const [orderLines, existingSaleMovements] = await Promise.all([
+          tx.saleOrderItem.findMany({
+            where: { saleOrderId: order.id },
+            select: { itemId: true, quantitySold: true },
+          }),
+          tx.inventoryMovement.findMany({
+            where: {
+              saleOrderId: order.id,
+              type: MovementType.VENTA_SALIDA,
+            },
+            select: { itemId: true, quantity: true },
+          }),
+        ]);
+
+        const alreadyTakenByItem = new Map<string, Prisma.Decimal>();
+        for (const mov of existingSaleMovements) {
+          const prev = alreadyTakenByItem.get(mov.itemId) ?? zero;
+          alreadyTakenByItem.set(mov.itemId, prev.add(mov.quantity));
+        }
 
         const dispatchLocationId = await resolveLocationId(
           tx,
@@ -412,6 +682,12 @@ export async function advanceSaleStatusAction(
         for (const itemId of sortedIds) {
           const line = orderLines.find((l) => l.itemId === itemId);
           if (!line) {
+            continue;
+          }
+
+          const alreadyTaken = alreadyTakenByItem.get(itemId) ?? zero;
+          const pendingToDeduct = line.quantitySold.sub(alreadyTaken);
+          if (pendingToDeduct.comparedTo(zero) <= 0) {
             continue;
           }
 
@@ -430,32 +706,22 @@ export async function advanceSaleStatusAction(
           );
           const available = currentStock.sub(reservedStock);
 
-          if (available.comparedTo(line.quantitySold) < 0) {
+          if (available.comparedTo(pendingToDeduct) < 0) {
             throw new SalesDomainError(
-              `Aún no hay stock disponible suficiente de ${locked.sku} para alistar ${order.sale_code}. Disponible: ${available.toFixed(3)}, requerido: ${line.quantitySold.toFixed(3)}.`
+              `Aún faltan unidades de ${locked.sku} para completar ${order.sale_code}. Disponible libre: ${available.toFixed(3)}, faltante por alistar: ${pendingToDeduct.toFixed(3)}.`
             );
           }
 
-          const newStock = currentStock.sub(line.quantitySold);
-          await tx.item.update({
-            where: { id: locked.id },
-            data: { currentStock: newStock },
-          });
-
-          await tx.inventoryMovement.create({
-            data: {
-              itemId: locked.id,
-              userId: sessionUser.userId,
-              locationId: dispatchLocationId,
-              thirdPartyId: order.client_id,
-              saleOrderId: order.id,
-              type: MovementType.VENTA_SALIDA,
-              quantity: line.quantitySold,
-              previousStock: currentStock,
-              newStock,
-              referenceDoc: order.sale_code,
-              notes: `Alistamiento desde producción para despacho de ${order.sale_code} por ${sessionUser.name}.`,
-            },
+          await deductFromWarehouseLotsFifo(tx, {
+            itemId: locked.id,
+            initialPhysicalStock: currentStock,
+            quantityToTake: pendingToDeduct,
+            fallbackLocationId: dispatchLocationId,
+            userId: sessionUser.userId,
+            clientId: order.client_id,
+            saleOrderId: order.id,
+            saleCode: order.sale_code,
+            noteDetail: `Alistamiento del saldo producido de ${order.sale_code} por ${sessionUser.name}`,
           });
         }
       }
@@ -617,7 +883,6 @@ export async function registerSaleReturnAction(
         ? SaleOrderStatus.DEVOLUCION_TOTAL
         : SaleOrderStatus.DEVOLUCION_PARCIAL;
 
-      // Toda devolución genera un lote nuevo trazable (AGENTS.md §4.3 y §4.6)
       const baseLotCode = `LOT-DEV-${order.sale_code}-${Date.now().toString().slice(-4)}`;
       const lotStatus = input.isDefective
         ? LotStatus.DEFECTUOSO_REPROCESO
@@ -637,7 +902,6 @@ export async function registerSaleReturnAction(
       const previousStock = new Prisma.Decimal(
         lockedItem.current_stock.toString()
       );
-      // Si el tubo llega conforme, suma al stock disponible; si viene dañado, queda aislado en lote DEFECTUOSO_REPROCESO
       const newStock = input.isDefective
         ? previousStock
         : previousStock.add(returnQty);

@@ -1,6 +1,7 @@
 "use client";
 
-import { useMemo, useState, type ReactElement } from "react";
+import { useMemo, useState, useTransition, type ReactElement } from "react";
+import { useRouter } from "next/navigation";
 import {
   Barcode,
   Boxes,
@@ -12,6 +13,7 @@ import {
   Search,
 } from "lucide-react";
 import { toast } from "sonner";
+import { toggleItemActiveAction } from "@/actions/inventory.actions";
 import { BarcodeLabelDialog } from "@/components/brand/barcode-label-dialog";
 import { PipeThumbnail } from "@/components/brand/pipe-thumbnail";
 import { BarcodeScannerBox } from "@/components/inventory/barcode-scanner-box";
@@ -61,6 +63,7 @@ import { cn } from "@/lib/utils";
 
 export type InventoryTabKey = "CATALOG" | "LOTS";
 export type StockFilterValue = "ALL" | "ALERTS" | StockStatus;
+export type CatalogActiveFilterValue = "ACTIVE" | "DISCONTINUED" | "ALL";
 export type ItemTypeFilterValue =
   | "ALL"
   | "FINISHED_TUBES"
@@ -82,6 +85,7 @@ export interface InventoryWorkspaceProps {
   readonly data: InventoryPageData;
   readonly canCreateItem: boolean;
   readonly canTransferLot: boolean;
+  readonly canToggleItemActive?: boolean;
   readonly initialTab?: InventoryTabKey;
   readonly initialStockFilter?: StockFilterValue;
 }
@@ -90,11 +94,17 @@ export function InventoryWorkspace({
   data,
   canCreateItem,
   canTransferLot,
+  canToggleItemActive = false,
   initialTab = "CATALOG",
   initialStockFilter = "ALL",
 }: InventoryWorkspaceProps): ReactElement {
+  const router = useRouter();
+  const [isToggling, startToggleTransition] = useTransition();
+  const [pendingToggleId, setPendingToggleId] = useState<string | null>(null);
   const [activeTab, setActiveTab] = useState<InventoryTabKey>(initialTab);
   const [searchQuery, setSearchQuery] = useState<string>("");
+  const [activeStatusFilter, setActiveStatusFilter] =
+    useState<CatalogActiveFilterValue>("ACTIVE");
   const [typeFilter, setTypeFilter] = useState<ItemTypeFilterValue>("ALL");
   const [categoryFilter, setCategoryFilter] = useState<string>(ALL_CATEGORIES);
   const [stockFilter, setStockFilter] =
@@ -127,17 +137,24 @@ export function InventoryWorkspace({
     ).length;
 
     return {
-      totalItems: data.items.length,
+      totalItems: data.activeItemsCount,
       lowOrOutCount,
       reservedItemsCount,
       warehouseLotsCount,
     };
-  }, [data.items, data.lots]);
+  }, [data.activeItemsCount, data.items, data.lots]);
 
   const filteredItems = useMemo(() => {
     const query = searchQuery.trim().toLowerCase();
 
     return data.items.filter((item) => {
+      if (activeStatusFilter === "ACTIVE" && !item.active) {
+        return false;
+      }
+      if (activeStatusFilter === "DISCONTINUED" && item.active) {
+        return false;
+      }
+
       if (typeFilter === "FINISHED_TUBES") {
         if (
           item.itemType !== ItemType.PRODUCTO_TERMINADO &&
@@ -202,7 +219,14 @@ export function InventoryWorkspace({
 
       return true;
     });
-  }, [data.items, typeFilter, categoryFilter, stockFilter, searchQuery]);
+  }, [
+    data.items,
+    activeStatusFilter,
+    typeFilter,
+    categoryFilter,
+    stockFilter,
+    searchQuery,
+  ]);
 
   const filteredLots = useMemo(() => {
     const query = lotSearchQuery.trim().toLowerCase();
@@ -244,6 +268,25 @@ export function InventoryWorkspace({
     } catch {
       toast.error("No fue posible copiar el código.");
     }
+  }
+
+  function handleToggleItemActive(
+    item: StandardInventoryItemRow | CostAwareInventoryItemRow
+  ): void {
+    setPendingToggleId(item.id);
+    startToggleTransition(async () => {
+      const result = await toggleItemActiveAction({
+        itemId: item.id,
+        active: !item.active,
+      });
+      setPendingToggleId(null);
+      if (!result.ok) {
+        toast.error(result.error);
+        return;
+      }
+      toast.success(result.message);
+      router.refresh();
+    });
   }
 
   const itemColumns = data.canViewCosts ? 9 : 7;
@@ -359,7 +402,7 @@ export function InventoryWorkspace({
                 : "bg-slate-100 text-slate-700"
             )}
           >
-            {formatInteger(data.items.length)}
+            {formatInteger(data.activeItemsCount)}
           </span>
         </button>
 
@@ -404,6 +447,31 @@ export function InventoryWorkspace({
             </div>
 
             <div className="flex flex-wrap items-center gap-2">
+              <Select
+                value={activeStatusFilter}
+                onValueChange={(value) => {
+                  if (
+                    value === "ACTIVE" ||
+                    value === "DISCONTINUED" ||
+                    value === "ALL"
+                  ) {
+                    setActiveStatusFilter(value);
+                  }
+                }}
+              >
+                <SelectTrigger
+                  aria-label="Filtrar por vigencia en catálogo"
+                  className="h-9 w-38 bg-white"
+                >
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="ACTIVE">Activos</SelectItem>
+                  <SelectItem value="DISCONTINUED">Descontinuados</SelectItem>
+                  <SelectItem value="ALL">Todos</SelectItem>
+                </SelectContent>
+              </Select>
+
               <Select
                 value={typeFilter}
                 onValueChange={(value) => {
@@ -555,7 +623,10 @@ export function InventoryWorkspace({
                   return (
                     <TableRow
                       key={item.id}
-                      className="border-slate-200 hover:bg-slate-50/80"
+                      className={cn(
+                        "border-slate-200 hover:bg-slate-50/80",
+                        !item.active && "bg-slate-50/60 opacity-75"
+                      )}
                     >
                       <TableCell className="px-4 py-3 align-top">
                         <p className="font-mono text-xs font-bold text-slate-900">
@@ -668,7 +739,31 @@ export function InventoryWorkspace({
                           currentStock={item.currentStock}
                           minStock={item.minStock}
                           isCustomTube={item.isCustomTube}
+                          active={item.active}
                         />
+                        {canToggleItemActive ? (
+                          <div className="mt-1">
+                            <button
+                              type="button"
+                              disabled={
+                                isToggling && pendingToggleId === item.id
+                              }
+                              onClick={() => handleToggleItemActive(item)}
+                              className={cn(
+                                "cursor-pointer text-[11px] font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-50",
+                                item.active
+                                  ? "text-slate-500 hover:text-red-700 hover:underline"
+                                  : "text-primary hover:underline"
+                              )}
+                            >
+                              {isToggling && pendingToggleId === item.id
+                                ? "Procesando..."
+                                : item.active
+                                  ? "Desactivar"
+                                  : "Reactivar"}
+                            </button>
+                          </div>
+                        ) : null}
                       </TableCell>
 
                       {data.canViewCosts && isCostAwareItem(item) ? (

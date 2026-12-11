@@ -55,11 +55,11 @@ export const ROLE_METADATA: Readonly<Record<Role, RoleMetadata>> = {
     canManageUsers: false,
   },
   [Role.LOGISTICA]: {
-    label: "Logística y Báscula",
+    label: "Logística y Recepción",
     shortLabel: "LOGISTICA",
-    areaLabel: "Logística y Báscula",
+    areaLabel: "Logística y Recepción",
     scopeSummary:
-      "Recepción física de materia prima en báscula, rechazo de cargas dañadas en muelle y gestión de transporte.",
+      "Recepción física de materia prima por remisión, rechazo de cargas dañadas en muelle y gestión de transporte.",
     costVisibilityLabel: "Restringida por rol (oculto desde servidor)",
     canViewCosts: false,
     canRegisterMovements: true,

@@ -52,12 +52,18 @@ async function InventoryPageContent({
   const canTransferLot =
     user.role === Role.BODEGUERO || user.role === Role.LOGISTICA;
 
+  const canToggleItemActive =
+    user.role === Role.ADMIN ||
+    user.role === Role.PRODUCCION ||
+    user.role === Role.BODEGUERO;
+
   return (
     <div className="mx-auto max-w-7xl">
       <InventoryWorkspace
         data={data}
         canCreateItem={canCreateItem}
         canTransferLot={canTransferLot}
+        canToggleItemActive={canToggleItemActive}
         initialTab={parseTab(params.tab)}
         initialStockFilter={parseStockFilter(params.estado)}
       />

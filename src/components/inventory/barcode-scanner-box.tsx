@@ -294,6 +294,14 @@ export function BarcodeScannerBox({
                       Tubo Especial
                     </Badge>
                   ) : null}
+                  {!match.item.active ? (
+                    <Badge
+                      variant="outline"
+                      className="rounded-md border-slate-200 bg-slate-100 px-2 py-0.5 text-[11px] font-medium text-slate-500"
+                    >
+                      Descontinuado
+                    </Badge>
+                  ) : null}
                 </div>
 
                 <h3 className="text-base font-semibold text-slate-900">

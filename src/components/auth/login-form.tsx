@@ -36,7 +36,7 @@ const DEMO_ACCOUNTS: readonly DemoAccount[] = [
   },
   {
     roleLabel: "LOGISTICA",
-    label: "Logística y Báscula (LOGISTICA)",
+    label: "Logística y Recepción (LOGISTICA)",
     email: "logistica@tubexcol.com",
     password: "Tubexcol2026*",
   },

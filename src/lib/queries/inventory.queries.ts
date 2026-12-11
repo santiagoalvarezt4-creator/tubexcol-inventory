@@ -75,6 +75,8 @@ export interface InventoryLotRow {
 }
 
 interface InventoryPageBaseData {
+  readonly activeItemsCount: number;
+  readonly discontinuedItemsCount: number;
   readonly lots: readonly InventoryLotRow[];
   readonly categories: readonly CategoryOption[];
   readonly locations: readonly LocationOption[];
@@ -203,10 +205,17 @@ export async function getInventoryPageData(
     });
 
     let totalValuation = new Prisma.Decimal(0);
+    let activeItemsCount = 0;
+    let discontinuedItemsCount = 0;
     const items: CostAwareInventoryItemRow[] = rawItems.map((item) => {
       const available = item.currentStock.sub(item.reservedStock);
       const lineValue = item.unitCost.mul(item.currentStock);
       totalValuation = totalValuation.add(lineValue);
+      if (item.active) {
+        activeItemsCount += 1;
+      } else {
+        discontinuedItemsCount += 1;
+      }
 
       return {
         id: item.id,
@@ -234,6 +243,8 @@ export async function getInventoryPageData(
     return {
       canViewCosts: true,
       items,
+      activeItemsCount,
+      discontinuedItemsCount,
       totalValuationCop: totalValuation.toFixed(2),
       lots,
       categories,
@@ -264,8 +275,15 @@ export async function getInventoryPageData(
     orderBy: [{ active: "desc" }, { itemType: "asc" }, { sku: "asc" }],
   });
 
+  let activeItemsCount = 0;
+  let discontinuedItemsCount = 0;
   const items: StandardInventoryItemRow[] = rawItems.map((item) => {
     const available = item.currentStock.sub(item.reservedStock);
+    if (item.active) {
+      activeItemsCount += 1;
+    } else {
+      discontinuedItemsCount += 1;
+    }
     return {
       id: item.id,
       sku: item.sku,
@@ -290,6 +308,8 @@ export async function getInventoryPageData(
   return {
     canViewCosts: false,
     items,
+    activeItemsCount,
+    discontinuedItemsCount,
     lots,
     categories,
     locations,

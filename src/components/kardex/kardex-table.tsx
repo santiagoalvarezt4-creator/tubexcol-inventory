@@ -1,7 +1,13 @@
 "use client";
 
 import { useMemo, useState, type ReactElement } from "react";
-import { Download, FilterX, History, Search } from "lucide-react";
+import {
+  Download,
+  FileSpreadsheet,
+  FilterX,
+  History,
+  Search,
+} from "lucide-react";
 import { toast } from "sonner";
 import { ManualAdjustmentDialog } from "@/components/kardex/manual-adjustment-dialog";
 import { MovementTypeBadge } from "@/components/kardex/movement-type-badge";
@@ -42,6 +48,7 @@ import {
   UNIT_TYPE_SHORT,
 } from "@/lib/inventory/constants";
 import type {
+  CostAwareKardexMovementRow,
   KardexMovementRow,
   KardexPageData,
 } from "@/lib/queries/kardex.queries";
@@ -49,6 +56,7 @@ import type {
 export interface KardexTableProps {
   readonly data: KardexPageData;
   readonly canRegisterAdjustment: boolean;
+  readonly canExportWorldOffice?: boolean;
 }
 
 const ALL_MOVEMENT_TYPES: readonly MovementType[] = [
@@ -143,9 +151,82 @@ function buildCsvContent(rows: readonly KardexMovementRow[]): string {
   return `\uFEFF${lines.join("\r\n")}`;
 }
 
+const COLOMBIA_DDMMYYYY_FORMATTER = new Intl.DateTimeFormat("es-CO", {
+  timeZone: "America/Bogota",
+  day: "2-digit",
+  month: "2-digit",
+  year: "numeric",
+});
+
+function isCostAwareMovement(
+  row: KardexMovementRow
+): row is CostAwareKardexMovementRow {
+  return "unitValueCop" in row && "totalValueCop" in row;
+}
+
+function buildWorldOfficeCsvContent(
+  rows: readonly KardexMovementRow[]
+): string {
+  const headers = [
+    "Tipo_Documento",
+    "Consecutivo",
+    "Fecha",
+    "Tercero_NIT_Nombre",
+    "Codigo_Producto_SKU",
+    "Descripcion_Producto",
+    "Bodega",
+    "Cantidad",
+    "Costo_Valor_Unitario_COP",
+    "Total_COP",
+    "Observaciones",
+  ];
+
+  const lines = [headers.map(escapeCsvCell).join(";")];
+
+  for (const row of rows) {
+    const delta = getDeltaInfo(row);
+    const consecutive =
+      row.referenceDoc ??
+      row.saleOrder?.saleCode ??
+      row.productionOrder?.orderCode ??
+      row.lot?.lotBarcode ??
+      row.id.slice(0, 8).toUpperCase();
+
+    const thirdPartyLabel = row.thirdParty
+      ? `${row.thirdParty.documentNit ? `${row.thirdParty.documentNit} - ` : ""}${row.thirdParty.name}`
+      : "TUBEXCOL PLANTA INTERNA";
+
+    const signedQty = `${delta.prefix}${row.quantity.replace(".", ",")}`;
+    const unitCop = isCostAwareMovement(row)
+      ? row.unitValueCop.replace(".", ",")
+      : "0,00";
+    const totalCop = isCostAwareMovement(row)
+      ? row.totalValueCop.replace(".", ",")
+      : "0,00";
+
+    const cells = [
+      row.type,
+      consecutive,
+      COLOMBIA_DDMMYYYY_FORMATTER.format(new Date(row.createdAtIso)),
+      thirdPartyLabel,
+      row.item.sku,
+      row.item.name,
+      row.location.name,
+      signedQty,
+      unitCop,
+      totalCop,
+      row.notes ?? "",
+    ];
+    lines.push(cells.map(escapeCsvCell).join(";"));
+  }
+
+  return `\uFEFF${lines.join("\r\n")}`;
+}
+
 export function KardexTable({
   data,
   canRegisterAdjustment,
+  canExportWorldOffice = false,
 }: KardexTableProps): ReactElement {
   const [searchQuery, setSearchQuery] = useState("");
   const [selectedType, setSelectedType] = useState<string>("ALL");
@@ -221,6 +302,35 @@ export function KardexTable({
     );
   }
 
+  function handleExportWorldOfficeCsv(): void {
+    if (filteredMovements.length === 0) {
+      toast.error("No hay movimientos filtrados para exportar.");
+      return;
+    }
+
+    const csv = buildWorldOfficeCsvContent(filteredMovements);
+    const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
+    const url = URL.createObjectURL(blob);
+    const today = new Intl.DateTimeFormat("en-CA", {
+      timeZone: "America/Bogota",
+      year: "numeric",
+      month: "2-digit",
+      day: "2-digit",
+    }).format(new Date());
+
+    const anchor = document.createElement("a");
+    anchor.href = url;
+    anchor.download = `world-office-kardex-tubexcol-${today}.csv`;
+    document.body.appendChild(anchor);
+    anchor.click();
+    document.body.removeChild(anchor);
+    URL.revokeObjectURL(url);
+
+    toast.success(
+      `Plantilla World Office exportada (${formatInteger(filteredMovements.length)} registros).`
+    );
+  }
+
   return (
     <div className="space-y-6">
       <header className="flex flex-col justify-between gap-4 border-b border-slate-200 pb-5 sm:flex-row sm:items-center">
@@ -245,6 +355,18 @@ export function KardexTable({
             <Download className="h-4 w-4" />
             Exportar Kardex (CSV)
           </Button>
+
+          {canExportWorldOffice && data.canViewCosts ? (
+            <Button
+              type="button"
+              variant="outline"
+              onClick={handleExportWorldOfficeCsv}
+              className="gap-2 border-slate-300 bg-white text-slate-800 hover:bg-slate-100"
+            >
+              <FileSpreadsheet className="h-4 w-4" />
+              Plantilla World Office (.CSV)
+            </Button>
+          ) : null}
 
           {canRegisterAdjustment ? (
             <ManualAdjustmentDialog

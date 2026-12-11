@@ -7,13 +7,7 @@ import {
   type ReactElement,
 } from "react";
 import { useRouter } from "next/navigation";
-import {
-  AlertTriangle,
-  Loader2,
-  Plus,
-  ShoppingCart,
-  Trash2,
-} from "lucide-react";
+import { Loader2, Plus, ShoppingCart, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { createSaleOrderAction } from "@/actions/sales.actions";
 import { PipeThumbnail } from "@/components/brand/pipe-thumbnail";
@@ -40,8 +34,10 @@ import { Textarea } from "@/components/ui/textarea";
 import { UnitType } from "@/generated/prisma/enums";
 import {
   compareDecimalStrings,
+  divideDecimalStrings,
   multiplyDecimalStrings,
   parseDecimalToScaled,
+  subtractDecimalStrings,
   sumDecimalStrings,
 } from "@/lib/decimal-string";
 import { formatCop, formatDecimalQuantity } from "@/lib/format";
@@ -73,6 +69,50 @@ function createEmptyLine(index: number): DraftSaleLine {
   };
 }
 
+function summarizeRawMaterialCheck(
+  item: CommercialItemOption,
+  missingQty: string
+): string {
+  const recipe = item.activeRecipe;
+  if (!recipe || recipe.ingredients.length === 0) {
+    return "Sin receta activa: Ingeniería asignará fórmula en planta.";
+  }
+
+  const batchFactor = divideDecimalStrings(
+    missingQty,
+    recipe.outputQuantity,
+    3,
+    3
+  );
+  if (!batchFactor) {
+    return `Receta activa ${recipe.code} disponible para producción.`;
+  }
+
+  const missingMaterials: string[] = [];
+  for (const ing of recipe.ingredients) {
+    const required = multiplyDecimalStrings(
+      batchFactor,
+      ing.quantityRequired,
+      3,
+      3,
+      3
+    );
+    if (
+      required &&
+      compareDecimalStrings(required, ing.availableStock, 3) > 0
+    ) {
+      missingMaterials.push(ing.name);
+    }
+  }
+
+  if (missingMaterials.length === 0) {
+    return `Materia prima suficiente en almacén (receta ${recipe.code}).`;
+  }
+
+  const preview = missingMaterials.slice(0, 2).join(", ");
+  return `Falta materia prima en almacén (${preview} · receta ${recipe.code}).`;
+}
+
 export function CreateSaleDialog({
   clients,
   items,
@@ -82,7 +122,6 @@ export function CreateSaleDialog({
   const [open, setOpen] = useState(false);
   const [clientId, setClientId] = useState("");
   const [commitmentDate, setCommitmentDate] = useState("");
-  const [pendingProduction, setPendingProduction] = useState(false);
   const [notes, setNotes] = useState("");
   const [lines, setLines] = useState<readonly DraftSaleLine[]>([
     createEmptyLine(1),
@@ -97,7 +136,6 @@ export function CreateSaleDialog({
   function resetForm(): void {
     setClientId("");
     setCommitmentDate("");
-    setPendingProduction(false);
     setNotes("");
     setLines([createEmptyLine(1)]);
     setErrorMessage(null);
@@ -146,11 +184,25 @@ export function CreateSaleDialog({
       normalizedQty.length > 0 &&
       !/^\d+$/.test(normalizedQty);
 
+    const safeAvailable =
+      item && compareDecimalStrings(item.availableStock, "0", 3) > 0
+        ? item.availableStock
+        : "0.000";
+
     const exceedsStock =
-      !pendingProduction &&
       item !== null &&
       validPositiveQty &&
-      compareDecimalStrings(normalizedQty, item.availableStock, 3) > 0;
+      compareDecimalStrings(normalizedQty, safeAvailable, 3) > 0;
+
+    const missingQty =
+      exceedsStock && item
+        ? subtractDecimalStrings(normalizedQty, safeAvailable, 3)
+        : null;
+
+    const rawMaterialPhrase =
+      exceedsStock && item && missingQty
+        ? summarizeRawMaterialCheck(item, missingQty)
+        : null;
 
     const lineSubtotal =
       canViewPrices && validPositiveQty && normalizedPrice.length > 0
@@ -165,12 +217,14 @@ export function CreateSaleDialog({
       isIntegerUnit,
       validPositiveQty,
       invalidFraction,
+      safeAvailable,
       exceedsStock,
+      missingQty,
+      rawMaterialPhrase,
       lineSubtotal,
     };
   });
 
-  const hasStockConflict = lineDiagnostics.some((d) => d.exceedsStock);
   const hasFractionConflict = lineDiagnostics.some((d) => d.invalidFraction);
 
   const estimatedOrderTotal = canViewPrices
@@ -217,19 +271,13 @@ export function CreateSaleDialog({
         );
         return;
       }
-      if (diag.exceedsStock) {
-        setErrorMessage(
-          `No hay stock libre suficiente de ${diag.item.sku}. Activa "Pedido bajo producción" o ajusta la cantidad.`
-        );
-        return;
-      }
     }
 
     startTransition(async () => {
       const result = await createSaleOrderAction({
         clientId,
         commitmentDate: commitmentDate || undefined,
-        pendingProduction,
+        pendingProduction: false,
         notes: notes.trim() || undefined,
         items: lineDiagnostics.map((diag) => ({
           itemId: diag.line.itemId,
@@ -303,25 +351,6 @@ export function CreateSaleDialog({
               />
             </div>
           </div>
-
-          <label className="flex cursor-pointer items-start gap-2.5 rounded-md border border-slate-200 bg-slate-50 px-3 py-2.5 text-xs text-slate-700">
-            <input
-              type="checkbox"
-              checked={pendingProduction}
-              onChange={(e) => setPendingProduction(e.target.checked)}
-              className="accent-primary mt-0.5 h-4 w-4 rounded border-slate-300"
-            />
-            <span>
-              <span className="font-semibold text-slate-900">
-                Pedido bajo producción (Pendiente Producción)
-              </span>
-              <span className="mt-0.5 block text-slate-500">
-                Activa esta casilla si el pedido aún debe fabricarse en
-                extrusión (ej. tubos especiales). No descontará stock hasta que
-                bodega lo marque como <em>Listo en Almacén</em>.
-              </span>
-            </span>
-          </label>
 
           {/* Líneas de productos */}
           <div className="space-y-2.5">
@@ -488,7 +517,7 @@ export function CreateSaleDialog({
                             Libre en bodega:{" "}
                             <span className="font-semibold text-slate-800 tabular-nums">
                               {formatDecimalQuantity(
-                                diag.item.availableStock,
+                                diag.safeAvailable,
                                 diag.item.unitType
                               )}{" "}
                               {unitShort}
@@ -503,12 +532,29 @@ export function CreateSaleDialog({
                       </div>
                     ) : null}
 
-                    {diag.exceedsStock ? (
-                      <p className="mt-2 flex items-center gap-1.5 text-xs font-medium text-red-700">
-                        <AlertTriangle className="h-3.5 w-3.5 shrink-0" />
-                        Supera el stock libre disponible. Reduce la cantidad o
-                        marca el pedido como Pendiente Producción.
-                      </p>
+                    {diag.exceedsStock &&
+                    diag.item &&
+                    diag.missingQty &&
+                    diag.rawMaterialPhrase ? (
+                      <div className="mt-2 text-xs leading-snug text-slate-600">
+                        <p className="font-medium text-slate-800">
+                          Se tomarán{" "}
+                          {formatDecimalQuantity(
+                            diag.safeAvailable,
+                            diag.item.unitType
+                          )}{" "}
+                          {unitShort} de bodega y se creará orden de producción
+                          por{" "}
+                          {formatDecimalQuantity(
+                            diag.missingQty,
+                            diag.item.unitType
+                          )}{" "}
+                          {unitShort} faltantes.
+                        </p>
+                        <p className="text-slate-500">
+                          {diag.rawMaterialPhrase}
+                        </p>
+                      </div>
                     ) : null}
                   </div>
                 );
@@ -557,7 +603,7 @@ export function CreateSaleDialog({
             </Button>
             <Button
               type="submit"
-              disabled={isPending || hasStockConflict || hasFractionConflict}
+              disabled={isPending || hasFractionConflict}
               className="gap-2"
             >
               {isPending ? (
@@ -565,9 +611,7 @@ export function CreateSaleDialog({
               ) : (
                 <ShoppingCart className="h-4 w-4" />
               )}
-              {pendingProduction
-                ? "Registrar Pedido en Producción"
-                : "Registrar Venta y Alistamiento"}
+              Registrar Venta
             </Button>
           </DialogFooter>
         </form>

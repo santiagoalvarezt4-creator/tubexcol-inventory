@@ -22,6 +22,20 @@ export interface CommercialLocationOption {
   readonly description: string | null;
 }
 
+export interface CommercialRecipeIngredientCheck {
+  readonly sku: string;
+  readonly name: string;
+  readonly unitType: UnitType;
+  readonly quantityRequired: string;
+  readonly availableStock: string;
+}
+
+export interface CommercialActiveRecipeSummary {
+  readonly code: string;
+  readonly outputQuantity: string;
+  readonly ingredients: readonly CommercialRecipeIngredientCheck[];
+}
+
 export interface CommercialItemOption {
   readonly id: string;
   readonly sku: string;
@@ -32,6 +46,7 @@ export interface CommercialItemOption {
   readonly currentStock: string;
   readonly reservedStock: string;
   readonly availableStock: string;
+  readonly activeRecipe?: CommercialActiveRecipeSummary | null;
 }
 
 export interface ReservationRow {
@@ -380,6 +395,29 @@ export async function getSalesPageData(role: Role): Promise<SalesPageData> {
         isCustomTube: true,
         currentStock: true,
         reservedStock: true,
+        outputRecipes: {
+          where: { active: true },
+          select: {
+            code: true,
+            outputQuantity: true,
+            ingredients: {
+              select: {
+                quantityRequired: true,
+                materialItem: {
+                  select: {
+                    sku: true,
+                    name: true,
+                    unitType: true,
+                    currentStock: true,
+                    reservedStock: true,
+                  },
+                },
+              },
+            },
+          },
+          orderBy: { createdAt: "asc" },
+          take: 1,
+        },
       },
       orderBy: [{ name: "asc" }],
     }),
@@ -395,6 +433,8 @@ export async function getSalesPageData(role: Role): Promise<SalesPageData> {
 
   const sellableItems: CommercialItemOption[] = rawSellableItems.map((item) => {
     const available = item.currentStock.sub(item.reservedStock);
+    const firstRecipe = item.outputRecipes[0] ?? null;
+
     return {
       id: item.id,
       sku: item.sku,
@@ -405,6 +445,21 @@ export async function getSalesPageData(role: Role): Promise<SalesPageData> {
       currentStock: item.currentStock.toFixed(3),
       reservedStock: item.reservedStock.toFixed(3),
       availableStock: available.toFixed(3),
+      activeRecipe: firstRecipe
+        ? {
+            code: firstRecipe.code,
+            outputQuantity: firstRecipe.outputQuantity.toFixed(3),
+            ingredients: firstRecipe.ingredients.map((ing) => ({
+              sku: ing.materialItem.sku,
+              name: ing.materialItem.name,
+              unitType: ing.materialItem.unitType,
+              quantityRequired: ing.quantityRequired.toFixed(3),
+              availableStock: ing.materialItem.currentStock
+                .sub(ing.materialItem.reservedStock)
+                .toFixed(3),
+            })),
+          }
+        : null,
     };
   });
 

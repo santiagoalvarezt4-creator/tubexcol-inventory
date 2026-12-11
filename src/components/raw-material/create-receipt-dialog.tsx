@@ -50,17 +50,14 @@ const UNIT_SHORT_LABEL: Readonly<Record<UnitType, string>> = {
 export interface CreateReceiptDialogProps {
   readonly items: readonly RawMaterialItemOption[];
   readonly suppliers: readonly SupplierOption[];
-  readonly userRole: Role;
+  readonly userRole?: Role;
 }
 
 export function CreateReceiptDialog({
   items,
   suppliers,
-  userRole,
 }: CreateReceiptDialogProps): ReactElement {
   const router = useRouter();
-  const canChooseInitialStatus =
-    userRole === Role.LOGISTICA || userRole === Role.ADMIN;
 
   const [open, setOpen] = useState<boolean>(false);
   const [isPending, startTransition] = useTransition();
@@ -68,11 +65,6 @@ export function CreateReceiptDialog({
   const [supplierId, setSupplierId] = useState<string>(suppliers[0]?.id ?? "");
   const [quantity, setQuantity] = useState<string>("");
   const [referenceDoc, setReferenceDoc] = useState<string>("");
-  const [initialStatus, setInitialStatus] = useState<ReceiptStatus>(
-    canChooseInitialStatus
-      ? ReceiptStatus.PENDIENTE_CONTABILIDAD
-      : ReceiptStatus.PENDIENTE_LOGISTICA
-  );
   const [notes, setNotes] = useState<string>("");
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [fieldErrors, setFieldErrors] = useState<ReceiptFieldErrors>({});
@@ -87,11 +79,6 @@ export function CreateReceiptDialog({
     setSupplierId(suppliers[0]?.id ?? "");
     setQuantity("");
     setReferenceDoc("");
-    setInitialStatus(
-      canChooseInitialStatus
-        ? ReceiptStatus.PENDIENTE_CONTABILIDAD
-        : ReceiptStatus.PENDIENTE_LOGISTICA
-    );
     setNotes("");
     setErrorMessage(null);
     setFieldErrors({});
@@ -114,7 +101,7 @@ export function CreateReceiptDialog({
     formData.set("supplierId", supplierId);
     formData.set("quantity", quantity);
     formData.set("referenceDoc", referenceDoc);
-    formData.set("initialStatus", initialStatus);
+    formData.set("initialStatus", ReceiptStatus.PENDIENTE_CONTABILIDAD);
     formData.set("notes", notes);
 
     startTransition(async () => {
@@ -151,8 +138,8 @@ export function CreateReceiptDialog({
             Registrar llegada de Materia Prima
           </DialogTitle>
           <DialogDescription className="text-sm text-slate-600">
-            El stock solo se suma al almacén cuando Contabilidad valide el costo
-            de compra en el paso final.
+            Registra la cantidad de la remisión tras inspección visual en
+            muelle; pasará directo a Contabilidad para ingreso al almacén.
           </DialogDescription>
         </DialogHeader>
 
@@ -239,7 +226,7 @@ export function CreateReceiptDialog({
           <div className="grid gap-3 sm:grid-cols-2">
             <div className="space-y-1.5">
               <Label htmlFor="rm-quantity" className="text-slate-800">
-                Cantidad recibida ({unitLabel})
+                Cantidad en remisión ({unitLabel})
               </Label>
               <Input
                 id="rm-quantity"
@@ -283,44 +270,9 @@ export function CreateReceiptDialog({
             </div>
           </div>
 
-          {canChooseInitialStatus ? (
-            <div className="space-y-1.5">
-              <Label htmlFor="rm-initial-status" className="text-slate-800">
-                Estado inicial de la recepción
-              </Label>
-              <Select
-                value={initialStatus}
-                onValueChange={(value) => {
-                  if (
-                    value === ReceiptStatus.PENDIENTE_LOGISTICA ||
-                    value === ReceiptStatus.PENDIENTE_CONTABILIDAD
-                  ) {
-                    setInitialStatus(value);
-                  }
-                }}
-                disabled={isPending}
-              >
-                <SelectTrigger
-                  id="rm-initial-status"
-                  className="h-9 w-full bg-white"
-                >
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value={ReceiptStatus.PENDIENTE_CONTABILIDAD}>
-                    Enviar directo a Contabilidad (peso ya verificado)
-                  </SelectItem>
-                  <SelectItem value={ReceiptStatus.PENDIENTE_LOGISTICA}>
-                    Dejar en Revisión Logística (pendiente báscula)
-                  </SelectItem>
-                </SelectContent>
-              </Select>
-            </div>
-          ) : null}
-
           <div className="space-y-1.5">
             <Label htmlFor="rm-notes" className="text-slate-800">
-              Observaciones de llegada (opcional)
+              Observaciones de muelle (opcional)
             </Label>
             <Textarea
               id="rm-notes"

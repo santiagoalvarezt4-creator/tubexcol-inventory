@@ -6,6 +6,7 @@ export interface StockStatusBadgeProps {
   readonly currentStock: string | number;
   readonly minStock: string | number;
   readonly isCustomTube?: boolean;
+  readonly active?: boolean;
 }
 
 const STATUS_DOTS: Readonly<
@@ -29,7 +30,20 @@ export function StockStatusBadge({
   currentStock,
   minStock,
   isCustomTube = false,
+  active = true,
 }: StockStatusBadgeProps): ReactElement {
+  if (!active) {
+    return (
+      <Badge
+        variant="outline"
+        className="border-slate-200 bg-slate-100 text-xs font-medium text-slate-500"
+      >
+        <span className="size-1.5 rounded-full bg-slate-400" />
+        Descontinuado
+      </Badge>
+    );
+  }
+
   const status = getStockStatus(currentStock, minStock);
 
   if (isCustomTube && status === "OUT_OF_STOCK") {

@@ -7,7 +7,7 @@ import {
   type ReactElement,
 } from "react";
 import { useRouter } from "next/navigation";
-import { AlertCircle, Loader2, Scale, ShieldCheck } from "lucide-react";
+import { AlertCircle, Loader2, ShieldCheck } from "lucide-react";
 import { toast } from "sonner";
 import {
   advanceReceiptStepAction,
@@ -66,17 +66,13 @@ export function ReceiptRowActions({
   userRole,
   locations,
 }: ReceiptRowActionsProps): ReactElement {
-  const canConfirmLogistics =
-    receipt.status === ReceiptStatus.PENDIENTE_LOGISTICA &&
-    userRole === Role.LOGISTICA;
+  const isPendingReview =
+    receipt.status === ReceiptStatus.PENDIENTE_CONTABILIDAD ||
+    receipt.status === ReceiptStatus.PENDIENTE_LOGISTICA;
 
-  const canRejectPhysicalLoad =
-    receipt.status === ReceiptStatus.PENDIENTE_CONTABILIDAD &&
-    userRole === Role.LOGISTICA;
-
+  const canRejectPhysicalLoad = isPendingReview && userRole === Role.LOGISTICA;
   const canApproveAccounting =
-    receipt.status === ReceiptStatus.PENDIENTE_CONTABILIDAD &&
-    userRole === Role.CONTABILIDAD;
+    isPendingReview && userRole === Role.CONTABILIDAD;
 
   if (receipt.status === ReceiptStatus.APROBADO_ALMACEN) {
     return (
@@ -96,15 +92,6 @@ export function ReceiptRowActions({
     );
   }
 
-  if (canConfirmLogistics) {
-    return (
-      <div className="flex flex-wrap items-center justify-end gap-1.5">
-        <ConfirmLogisticsDialog receipt={receipt} />
-        <RejectReceiptDialog receipt={receipt} />
-      </div>
-    );
-  }
-
   if (canApproveAccounting) {
     return (
       <div className="flex flex-wrap items-center justify-end gap-1.5">
@@ -121,163 +108,7 @@ export function ReceiptRowActions({
     );
   }
 
-  return (
-    <span className="text-xs text-slate-500">
-      {receipt.status === ReceiptStatus.PENDIENTE_LOGISTICA
-        ? "En revisión báscula"
-        : "En validación contable"}
-    </span>
-  );
-}
-
-interface ConfirmLogisticsDialogProps {
-  readonly receipt: StandardReceiptRow;
-}
-
-function ConfirmLogisticsDialog({
-  receipt,
-}: ConfirmLogisticsDialogProps): ReactElement {
-  const router = useRouter();
-  const [open, setOpen] = useState<boolean>(false);
-  const [isPending, startTransition] = useTransition();
-  const [verifiedQuantity, setVerifiedQuantity] = useState<string>(
-    receipt.quantity
-  );
-  const [notes, setNotes] = useState<string>("");
-  const [errorMessage, setErrorMessage] = useState<string | null>(null);
-  const [fieldErrors, setFieldErrors] = useState<ReceiptFieldErrors>({});
-
-  function handleSubmit(event: FormEvent<HTMLFormElement>): void {
-    event.preventDefault();
-    setErrorMessage(null);
-    setFieldErrors({});
-
-    const formData = new FormData();
-    formData.set("stepAction", "CONFIRM_LOGISTICS");
-    formData.set("receiptId", receipt.id);
-    formData.set("verifiedQuantity", verifiedQuantity);
-    formData.set("notes", notes);
-
-    startTransition(async () => {
-      const result = await advanceReceiptStepAction(formData);
-      if (!result.ok) {
-        setErrorMessage(result.error);
-        setFieldErrors(result.fieldErrors ?? {});
-        return;
-      }
-
-      toast.success(result.message);
-      setOpen(false);
-      router.refresh();
-    });
-  }
-
-  return (
-    <Dialog open={open} onOpenChange={setOpen}>
-      <DialogTrigger asChild>
-        <Button
-          type="button"
-          size="sm"
-          className="h-8 cursor-pointer rounded-md px-3 text-xs font-semibold"
-        >
-          <Scale className="size-3.5" />
-          Confirmar Báscula
-        </Button>
-      </DialogTrigger>
-
-      <DialogContent className="rounded-md border border-slate-200 bg-white p-5 shadow-none ring-0 sm:max-w-md">
-        <DialogHeader>
-          <DialogTitle className="text-base font-semibold text-slate-900">
-            Confirmar báscula · {receipt.receiptCode}
-          </DialogTitle>
-          <DialogDescription className="text-sm text-slate-600">
-            Verifica la cantidad física recibida de{" "}
-            <strong className="text-slate-900">{receipt.item.name}</strong>{" "}
-            antes de enviarla a Contabilidad.
-          </DialogDescription>
-        </DialogHeader>
-
-        {errorMessage ? (
-          <div
-            role="alert"
-            className="border-destructive/40 bg-destructive/5 text-destructive flex items-start gap-2 rounded-md border px-3 py-2 text-xs"
-          >
-            <AlertCircle className="mt-0.5 size-4 shrink-0" />
-            <span>{errorMessage}</span>
-          </div>
-        ) : null}
-
-        <form onSubmit={handleSubmit} className="space-y-4" noValidate>
-          <div className="space-y-1.5">
-            <Label htmlFor={`scale-${receipt.id}`} className="text-slate-800">
-              Cantidad confirmada en báscula (
-              {UNIT_SHORT_LABEL[receipt.item.unitType]})
-            </Label>
-            <Input
-              id={`scale-${receipt.id}`}
-              type="text"
-              inputMode="decimal"
-              required
-              value={verifiedQuantity}
-              onChange={(event) => setVerifiedQuantity(event.target.value)}
-              disabled={isPending}
-              aria-invalid={Boolean(fieldErrors.verifiedQuantity?.[0])}
-              className="h-9 bg-white text-right tabular-nums"
-            />
-            {fieldErrors.verifiedQuantity?.[0] ? (
-              <p className="text-destructive text-xs">
-                {fieldErrors.verifiedQuantity[0]}
-              </p>
-            ) : null}
-          </div>
-
-          <div className="space-y-1.5">
-            <Label
-              htmlFor={`scale-notes-${receipt.id}`}
-              className="text-slate-800"
-            >
-              Nota de revisión física (opcional)
-            </Label>
-            <Textarea
-              id={`scale-notes-${receipt.id}`}
-              rows={2}
-              value={notes}
-              onChange={(event) => setNotes(event.target.value)}
-              placeholder="Ej. Pesaje conforme en báscula de patio, sacos íntegros."
-              disabled={isPending}
-              className="bg-white"
-            />
-          </div>
-
-          <DialogFooter className="-mx-5 -mb-5 rounded-b-md border-t border-slate-200 bg-slate-50 px-5 py-3.5">
-            <Button
-              type="button"
-              variant="outline"
-              disabled={isPending}
-              onClick={() => setOpen(false)}
-              className="cursor-pointer bg-white"
-            >
-              Cancelar
-            </Button>
-            <Button
-              type="submit"
-              disabled={isPending}
-              className="cursor-pointer"
-            >
-              {isPending ? (
-                <>
-                  <Loader2 className="size-4 animate-spin" />
-                  Confirmando...
-                </>
-              ) : (
-                "Confirmar y enviar a Contabilidad"
-              )}
-            </Button>
-          </DialogFooter>
-        </form>
-      </DialogContent>
-    </Dialog>
-  );
+  return <span className="text-xs text-slate-500">En validación contable</span>;
 }
 
 interface ApproveAccountingDialogProps {
@@ -550,7 +381,7 @@ function RejectReceiptDialog({
       <DialogContent className="rounded-md border border-slate-200 bg-white p-5 shadow-none ring-0 sm:max-w-md">
         <DialogHeader>
           <DialogTitle className="text-base font-semibold text-slate-900">
-            Rechazar recepción · {receipt.receiptCode}
+            Rechazar carga en muelle · {receipt.receiptCode}
           </DialogTitle>
           <DialogDescription className="text-sm text-slate-600">
             El ingreso quedará cerrado como rechazado y no modificará el stock
@@ -579,7 +410,7 @@ function RejectReceiptDialog({
               required
               value={rejectionReason}
               onChange={(event) => setRejectionReason(event.target.value)}
-              placeholder="Ej. Sacos con humedad / diferencia superior al 5% en báscula / costo facturado no coincide con OC."
+              placeholder="Ej. Bultos rotos o con humedad en muelle / sello de seguridad alterado / cantidad no coincide con remisión."
               disabled={isPending}
               aria-invalid={Boolean(fieldErrors.rejectionReason?.[0])}
               className="bg-white"

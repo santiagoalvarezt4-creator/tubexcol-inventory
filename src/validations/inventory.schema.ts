@@ -112,3 +112,10 @@ export const transferLotStatusSchema = z.object({
 });
 
 export type TransferLotStatusInput = z.infer<typeof transferLotStatusSchema>;
+
+export const toggleItemActiveSchema = z.object({
+  itemId: z.uuid({ error: "Ítem inválido." }),
+  active: z.boolean({ error: "Estado de activación inválido." }),
+});
+
+export type ToggleItemActiveInput = z.infer<typeof toggleItemActiveSchema>;

@@ -1,8 +1,14 @@
 import {
+  ContractStatus,
   ProductionOrderStatus,
   Role,
   ThirdPartyType,
 } from "../../generated/prisma/client";
+import {
+  parseCustomPermissions,
+  resolveEffectivePermissions,
+  type AppPermission,
+} from "../auth/roles";
 import { prisma } from "../prisma";
 
 export interface CatalogThirdPartyRow {
@@ -161,50 +167,110 @@ export interface ManagedUserRow {
   readonly email: string;
   readonly role: Role;
   readonly active: boolean;
+  readonly isApproved: boolean;
+  readonly hasCustomPermissions: boolean;
+  readonly effectivePermissions: readonly AppPermission[];
   readonly createdAtIso: string;
+}
+
+export interface SystemContractView {
+  readonly status: ContractStatus;
+  readonly expiresAtDate: string;
+  readonly expiresAtIso: string | null;
+  readonly message: string;
+  readonly updatedAtIso: string | null;
+  readonly updatedByName: string | null;
 }
 
 export interface UsersPageData {
   readonly users: readonly ManagedUserRow[];
   readonly activeCount: number;
+  readonly pendingApprovalCount: number;
   readonly inactiveCount: number;
+  readonly contract: SystemContractView;
 }
 
 export async function getUsersPageData(): Promise<UsersPageData> {
-  const rawUsers = await prisma.user.findMany({
-    select: {
-      id: true,
-      name: true,
-      email: true,
-      role: true,
-      active: true,
-      createdAt: true,
-    },
-    orderBy: [{ active: "desc" }, { role: "asc" }, { name: "asc" }],
-  });
+  const [rawUsers, rawContract] = await Promise.all([
+    prisma.user.findMany({
+      select: {
+        id: true,
+        name: true,
+        email: true,
+        role: true,
+        active: true,
+        isApproved: true,
+        customPermissions: true,
+        createdAt: true,
+      },
+      orderBy: [
+        { isApproved: "asc" },
+        { active: "desc" },
+        { role: "asc" },
+        { name: "asc" },
+      ],
+    }),
+    prisma.systemContract.findUnique({
+      where: { code: "MAIN" },
+      select: {
+        status: true,
+        expiresAt: true,
+        message: true,
+        updatedAt: true,
+        updatedBy: { select: { name: true } },
+      },
+    }),
+  ]);
 
   let activeCount = 0;
+  let pendingApprovalCount = 0;
   let inactiveCount = 0;
 
   const users: ManagedUserRow[] = rawUsers.map((u) => {
-    if (u.active) {
-      activeCount += 1;
-    } else {
+    if (!u.active) {
       inactiveCount += 1;
+    } else if (!u.isApproved) {
+      pendingApprovalCount += 1;
+    } else {
+      activeCount += 1;
     }
+
+    const custom = parseCustomPermissions(u.customPermissions);
+    const effectivePermissions = resolveEffectivePermissions(u.role, custom);
+
     return {
       id: u.id,
       name: u.name,
       email: u.email,
       role: u.role,
       active: u.active,
+      isApproved: u.isApproved,
+      hasCustomPermissions: custom !== null,
+      effectivePermissions,
       createdAtIso: u.createdAt.toISOString(),
     };
   });
 
+  const expiresAtDate = rawContract?.expiresAt
+    ? rawContract.expiresAt.toISOString().slice(0, 10)
+    : "";
+
   return {
     users,
     activeCount,
+    pendingApprovalCount,
     inactiveCount,
+    contract: {
+      status: rawContract?.status ?? ContractStatus.ACTIVO,
+      expiresAtDate,
+      expiresAtIso: rawContract?.expiresAt
+        ? rawContract.expiresAt.toISOString()
+        : null,
+      message: rawContract?.message ?? "",
+      updatedAtIso: rawContract?.updatedAt
+        ? rawContract.updatedAt.toISOString()
+        : null,
+      updatedByName: rawContract?.updatedBy?.name ?? null,
+    },
   };
 }

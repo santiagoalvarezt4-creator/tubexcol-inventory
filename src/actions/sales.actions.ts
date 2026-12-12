@@ -7,13 +7,15 @@ import {
   MovementType,
   Prisma,
   ProductionOrderStatus,
-  Role,
   SaleOrderStatus,
   ThirdPartyType,
   UnitType,
 } from "../generated/prisma/client";
-import { canRoleViewSalePrices } from "../lib/auth/roles";
-import { AuthError, requireRole } from "../lib/auth/session";
+import {
+  AuthError,
+  canUserViewSalePrices,
+  requirePermission,
+} from "../lib/auth/session";
 import { formatDecimalQuantity } from "../lib/format";
 import { UNIT_TYPE_SHORT } from "../lib/inventory/constants";
 import { prisma } from "../lib/prisma";
@@ -294,7 +296,7 @@ export async function createSaleOrderAction(
   rawInput: unknown
 ): Promise<CommercialActionResult<CreateSaleResultData>> {
   try {
-    const sessionUser = await requireRole([Role.VENTAS]);
+    const sessionUser = await requirePermission(["VENTAS_CREAR"]);
 
     const parsed = createSaleOrderSchema.safeParse(rawInput);
     if (!parsed.success) {
@@ -309,7 +311,7 @@ export async function createSaleOrderAction(
     }
 
     const input = parsed.data;
-    const allowPrices = canRoleViewSalePrices(sessionUser.role);
+    const allowPrices = canUserViewSalePrices(sessionUser);
 
     const client = await prisma.thirdParty.findUnique({
       where: { id: input.clientId },
@@ -614,7 +616,7 @@ export async function advanceSaleStatusAction(
   rawInput: unknown
 ): Promise<CommercialActionResult<AdvanceSaleResultData>> {
   try {
-    const sessionUser = await requireRole([Role.BODEGUERO, Role.LOGISTICA]);
+    const sessionUser = await requirePermission(["VENTAS_DESPACHAR"]);
 
     const parsed = advanceSaleStatusSchema.safeParse(rawInput);
     if (!parsed.success) {
@@ -773,7 +775,7 @@ export async function registerSaleReturnAction(
   rawInput: unknown
 ): Promise<CommercialActionResult<RegisterReturnResultData>> {
   try {
-    const sessionUser = await requireRole([Role.VENTAS]);
+    const sessionUser = await requirePermission(["VENTAS_CREAR"]);
 
     const parsed = registerSaleReturnSchema.safeParse(rawInput);
     if (!parsed.success) {

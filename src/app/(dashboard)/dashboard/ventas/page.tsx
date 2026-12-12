@@ -1,8 +1,7 @@
 import { Suspense, type ReactElement } from "react";
 import { redirect } from "next/navigation";
 import { SalesPanel } from "@/components/sales/sales-panel";
-import { Role } from "@/generated/prisma/enums";
-import { canRoleAccessPath } from "@/lib/auth/roles";
+import { canSubjectAccessPath, subjectHasPermission } from "@/lib/auth/roles";
 import { getCurrentUser } from "@/lib/auth/session";
 import { getSalesPageData } from "@/lib/queries/commercial.queries";
 
@@ -13,18 +12,15 @@ async function SalesPageContent(): Promise<ReactElement> {
     redirect("/login?expired=1");
   }
 
-  if (!canRoleAccessPath(user.role, "/dashboard/ventas")) {
+  if (!canSubjectAccessPath(user, "/dashboard/ventas")) {
     redirect("/dashboard");
   }
 
-  const data = await getSalesPageData(user.role);
+  const data = await getSalesPageData(user);
 
-  const canCreateSale = user.role === Role.VENTAS;
-
-  const canAdvanceStatus =
-    user.role === Role.LOGISTICA || user.role === Role.BODEGUERO;
-
-  const canRegisterReturn = user.role === Role.VENTAS;
+  const canCreateSale = subjectHasPermission(user, "VENTAS_CREAR");
+  const canAdvanceStatus = subjectHasPermission(user, "VENTAS_DESPACHAR");
+  const canRegisterReturn = subjectHasPermission(user, "VENTAS_CREAR");
 
   return (
     <div className="mx-auto max-w-7xl">

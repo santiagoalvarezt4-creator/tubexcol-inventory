@@ -1,5 +1,10 @@
 import { z } from "zod";
-import { Role, ThirdPartyType } from "../generated/prisma/enums";
+import {
+  ContractStatus,
+  Role,
+  ThirdPartyType,
+} from "../generated/prisma/enums";
+import { APP_PERMISSIONS } from "../lib/auth/roles";
 
 function emptyToUndefined(value: unknown): unknown {
   if (typeof value === "string") {
@@ -132,4 +137,47 @@ export const updateUserRoleOrStatusSchema = z.object({
 
 export type UpdateUserRoleOrStatusInput = z.infer<
   typeof updateUserRoleOrStatusSchema
+>;
+
+export const appPermissionSchema = z.enum(APP_PERMISSIONS, {
+  error: "Permiso operativo inválido.",
+});
+
+export const updateUserPermissionsSchema = z.object({
+  userId: z.uuid({ error: "Usuario inválido." }),
+  isApproved: z.boolean(),
+  useRoleDefaults: z.boolean().default(false),
+  permissions: z.array(appPermissionSchema),
+});
+
+export type UpdateUserPermissionsInput = z.infer<
+  typeof updateUserPermissionsSchema
+>;
+
+export const updateSystemContractSchema = z.object({
+  status: z.enum(ContractStatus, {
+    error: "Selecciona un estado de contrato válido.",
+  }),
+  expiresAt: z.preprocess(
+    emptyToUndefined,
+    z
+      .string()
+      .regex(/^\d{4}-\d{2}-\d{2}$/, {
+        error: "Ingresa una fecha de vigencia válida (AAAA-MM-DD).",
+      })
+      .optional()
+  ),
+  message: z.preprocess(
+    emptyToUndefined,
+    z
+      .string()
+      .max(280, {
+        error: "El mensaje del contrato no puede superar 280 caracteres.",
+      })
+      .optional()
+  ),
+});
+
+export type UpdateSystemContractInput = z.infer<
+  typeof updateSystemContractSchema
 >;

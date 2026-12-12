@@ -1,8 +1,7 @@
 import { Suspense, type ReactElement } from "react";
 import { redirect } from "next/navigation";
 import { RawMaterialPanel } from "@/components/raw-material/raw-material-panel";
-import { Role } from "@/generated/prisma/enums";
-import { canRoleAccessPath } from "@/lib/auth/roles";
+import { canSubjectAccessPath, subjectHasPermission } from "@/lib/auth/roles";
 import { getCurrentUser } from "@/lib/auth/session";
 import { getRawMaterialPageData } from "@/lib/queries/raw-material.queries";
 
@@ -13,13 +12,14 @@ async function RawMaterialPageContent(): Promise<ReactElement> {
     redirect("/login?expired=1");
   }
 
-  if (!canRoleAccessPath(user.role, "/dashboard/materia-prima")) {
+  if (!canSubjectAccessPath(user, "/dashboard/materia-prima")) {
     redirect("/dashboard");
   }
 
-  const data = await getRawMaterialPageData(user.role);
-  // Únicamente Logística registra llegadas físicas en báscula
-  const canCreateReceipt = user.role === Role.LOGISTICA;
+  const data = await getRawMaterialPageData(user);
+  const canCreateReceipt = subjectHasPermission(user, "MP_REGISTRAR");
+  const canRejectReceipt = subjectHasPermission(user, "MP_RECHAZAR");
+  const canApproveAccounting = subjectHasPermission(user, "MP_APROBAR_COSTO");
 
   return (
     <div className="mx-auto max-w-7xl">
@@ -27,6 +27,8 @@ async function RawMaterialPageContent(): Promise<ReactElement> {
         data={data}
         userRole={user.role}
         canCreateReceipt={canCreateReceipt}
+        canRejectReceipt={canRejectReceipt}
+        canApproveAccounting={canApproveAccounting}
       />
     </div>
   );

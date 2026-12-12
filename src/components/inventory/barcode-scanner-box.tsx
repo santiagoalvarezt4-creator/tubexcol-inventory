@@ -12,6 +12,7 @@ import {
 } from "lucide-react";
 import { BarcodeLabelDialog } from "@/components/brand/barcode-label-dialog";
 import { PipeThumbnail } from "@/components/brand/pipe-thumbnail";
+import { CameraBarcodeDialog } from "@/components/inventory/camera-barcode-dialog";
 import { LotStatusBadge } from "@/components/inventory/lot-status-badge";
 import { TransferLotDialog } from "@/components/inventory/transfer-lot-dialog";
 import { Badge } from "@/components/ui/badge";
@@ -127,28 +128,34 @@ export function BarcodeScannerBox({
           </div>
         </div>
 
-        <div className="relative flex-1">
-          <Barcode className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-slate-400" />
-          <Input
-            type="text"
-            value={scanInput}
-            onChange={(event) => setScanInput(event.target.value)}
-            placeholder="Escanea código de barras del lote o SKU del producto..."
-            aria-label="Escanear o digitar código de barras de lote o producto"
-            className="h-10 bg-slate-50 pr-9 pl-9 font-mono text-sm uppercase focus-visible:bg-white"
+        <div className="flex flex-1 items-center gap-2">
+          <div className="relative flex-1">
+            <Barcode className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-slate-400" />
+            <Input
+              type="text"
+              value={scanInput}
+              onChange={(event) => setScanInput(event.target.value)}
+              placeholder="Escanea código de barras del lote o SKU del producto..."
+              aria-label="Escanear o digitar código de barras de lote o producto"
+              className="h-10 bg-slate-50 pr-9 pl-9 font-mono text-sm uppercase focus-visible:bg-white"
+            />
+            {scanInput.length > 0 ? (
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon-xs"
+                onClick={() => setScanInput("")}
+                aria-label="Limpiar búsqueda por código de barras"
+                className="absolute top-1/2 right-2 -translate-y-1/2 cursor-pointer text-slate-400 hover:text-slate-700"
+              >
+                <X className="size-4" />
+              </Button>
+            ) : null}
+          </div>
+
+          <CameraBarcodeDialog
+            onDetected={(detectedCode) => setScanInput(detectedCode)}
           />
-          {scanInput.length > 0 ? (
-            <Button
-              type="button"
-              variant="ghost"
-              size="icon-xs"
-              onClick={() => setScanInput("")}
-              aria-label="Limpiar búsqueda por código de barras"
-              className="absolute top-1/2 right-2 -translate-y-1/2 cursor-pointer text-slate-400 hover:text-slate-700"
-            >
-              <X className="size-4" />
-            </Button>
-          ) : null}
         </div>
       </div>
 

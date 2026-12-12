@@ -1,8 +1,11 @@
 import { Suspense, type ReactElement } from "react";
 import { redirect } from "next/navigation";
 import { KardexTable } from "@/components/kardex/kardex-table";
-import { Role } from "@/generated/prisma/enums";
-import { canRoleAccessPath, canRoleViewCosts } from "@/lib/auth/roles";
+import {
+  canSubjectAccessPath,
+  canSubjectViewCosts,
+  subjectHasPermission,
+} from "@/lib/auth/roles";
 import { getCurrentUser } from "@/lib/auth/session";
 import { getKardexPageData } from "@/lib/queries/kardex.queries";
 
@@ -13,15 +16,16 @@ async function KardexPageContent(): Promise<ReactElement> {
     redirect("/login?expired=1");
   }
 
-  if (!canRoleAccessPath(user.role, "/dashboard/kardex")) {
+  if (!canSubjectAccessPath(user, "/dashboard/kardex")) {
     redirect("/dashboard");
   }
 
-  const data = await getKardexPageData(user.role);
+  const data = await getKardexPageData(user);
 
-  // Regla estricta (AGENTS.md §3): únicamente ADMIN registra ajustes manuales de inventario
-  const canRegisterAdjustment = user.role === Role.ADMIN;
-  const canExportWorldOffice = canRoleViewCosts(user.role);
+  const canRegisterAdjustment = subjectHasPermission(user, "KARDEX_AJUSTE");
+  const canExportWorldOffice =
+    subjectHasPermission(user, "KARDEX_EXPORTAR_WO") &&
+    canSubjectViewCosts(user);
 
   return (
     <div className="mx-auto max-w-7xl">

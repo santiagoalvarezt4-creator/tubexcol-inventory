@@ -2,13 +2,8 @@
 
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
-import {
-  MovementType,
-  Prisma,
-  Role,
-  UnitType,
-} from "../generated/prisma/client";
-import { AuthError, requireRole } from "../lib/auth/session";
+import { MovementType, Prisma, UnitType } from "../generated/prisma/client";
+import { AuthError, requirePermission } from "../lib/auth/session";
 import { prisma } from "../lib/prisma";
 import {
   isValidCountedStockForUnit,
@@ -66,7 +61,7 @@ export async function registerManualAdjustmentAction(
   rawInput: unknown
 ): Promise<KardexActionResult<ManualAdjustmentResultData>> {
   try {
-    const sessionUser = await requireRole([Role.ADMIN]);
+    const sessionUser = await requirePermission(["KARDEX_AJUSTE"]);
 
     const parsed = manualAdjustmentSchema.safeParse(rawInput);
     if (!parsed.success) {

@@ -19,8 +19,9 @@ import {
 } from "lucide-react";
 import { TubexcolLogo } from "@/components/brand/tubexcol-logo";
 import { Role } from "@/generated/prisma/enums";
+import type { AppPermission } from "@/lib/auth/roles";
 import { cn } from "@/lib/utils";
-import { getNavSectionsForRole, type NavIconKey } from "./nav-items";
+import { getNavSectionsForUser, type NavIconKey } from "./nav-items";
 
 const ICON_BY_KEY: Readonly<Record<NavIconKey, LucideIcon>> = {
   dashboard: LayoutDashboard,
@@ -37,6 +38,8 @@ const ICON_BY_KEY: Readonly<Record<NavIconKey, LucideIcon>> = {
 
 export interface SidebarProps {
   readonly userRole: Role;
+  readonly permissions?: readonly AppPermission[];
+  readonly hasCustomPermissions?: boolean;
   readonly mobileOpen?: boolean;
   readonly onCloseMobile?: () => void;
 }
@@ -50,11 +53,17 @@ function isRouteActive(pathname: string, href: string): boolean {
 
 export function Sidebar({
   userRole,
+  permissions,
+  hasCustomPermissions = false,
   mobileOpen = false,
   onCloseMobile,
 }: SidebarProps): ReactElement {
   const pathname = usePathname();
-  const sections = getNavSectionsForRole(userRole);
+  const sections = getNavSectionsForUser({
+    role: userRole,
+    permissions,
+    hasCustomPermissions,
+  });
 
   const navContent = (
     <div className="bg-sidebar text-sidebar-foreground flex h-full flex-col">

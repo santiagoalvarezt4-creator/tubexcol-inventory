@@ -1,4 +1,9 @@
 import { Role } from "@/generated/prisma/enums";
+import {
+  canSubjectAccessPath,
+  type AppPermission,
+  type PermissionSubject,
+} from "@/lib/auth/roles";
 
 export type NavIconKey =
   | "dashboard"
@@ -83,32 +88,41 @@ const ITEM_USERS: DashboardNavItem = {
   icon: "users",
 };
 
+const ALL_MODULAR_SECTIONS: readonly DashboardNavSection[] = [
+  {
+    title: "DIRECCIÓN Y AUDITORÍA",
+    items: [ITEM_DASHBOARD, ITEM_KARDEX, ITEM_USERS],
+  },
+  {
+    title: "OPERACIÓN PLANTA",
+    items: [ITEM_RAW_MATERIAL, ITEM_RECIPES, ITEM_PRODUCTION, ITEM_INVENTORY],
+  },
+  {
+    title: "COMERCIAL Y MAESTROS",
+    items: [ITEM_RESERVATIONS, ITEM_SALES, ITEM_CATALOG],
+  },
+];
+
 const ROLE_NAV_SECTIONS: Readonly<
   Record<Role, readonly DashboardNavSection[]>
 > = {
-  [Role.ADMIN]: [
-    {
-      title: "DIRECCIÓN Y AUDITORÍA",
-      items: [ITEM_DASHBOARD, ITEM_KARDEX, ITEM_USERS],
-    },
-    {
-      title: "OPERACIÓN PLANTA",
-      items: [ITEM_RAW_MATERIAL, ITEM_RECIPES, ITEM_PRODUCTION, ITEM_INVENTORY],
-    },
-    {
-      title: "COMERCIAL Y MAESTROS",
-      items: [ITEM_RESERVATIONS, ITEM_SALES, ITEM_CATALOG],
-    },
-  ],
+  [Role.SUPERADMIN]: ALL_MODULAR_SECTIONS,
+  [Role.ADMIN]: ALL_MODULAR_SECTIONS,
   [Role.PRODUCCION]: [
     {
       title: "INGENIERÍA Y PRODUCCIÓN",
       items: [ITEM_DASHBOARD, ITEM_PRODUCTION, ITEM_RECIPES, ITEM_INVENTORY],
     },
   ],
+  [Role.OPERARIO_MAQUINA]: [
+    {
+      title: "PLANTA DE EXTRUSIÓN",
+      items: [ITEM_DASHBOARD, ITEM_PRODUCTION, ITEM_INVENTORY],
+    },
+  ],
   [Role.LOGISTICA]: [
     {
-      title: "LOGÍSTICA Y BÁSCULA",
+      title: "LOGÍSTICA Y RECEPCIÓN",
       items: [ITEM_DASHBOARD, ITEM_RAW_MATERIAL, ITEM_INVENTORY, ITEM_SALES],
     },
   ],
@@ -131,6 +145,39 @@ const ROLE_NAV_SECTIONS: Readonly<
     },
   ],
 };
+
+export interface NavSubject extends PermissionSubject {
+  readonly hasCustomPermissions?: boolean;
+  readonly permissions?: readonly AppPermission[];
+}
+
+export function getNavSectionsForUser(
+  subject: NavSubject
+): readonly DashboardNavSection[] {
+  if (subject.role === Role.SUPERADMIN) {
+    return ALL_MODULAR_SECTIONS;
+  }
+
+  // Si el usuario tiene customPermissions configurados por casillas,
+  // construimos dinámicamente las secciones exactas autorizadas.
+  if (subject.hasCustomPermissions) {
+    return ALL_MODULAR_SECTIONS.map((section) => ({
+      title: section.title,
+      items: section.items.filter((item) =>
+        canSubjectAccessPath(subject, item.href)
+      ),
+    })).filter((section) => section.items.length > 0);
+  }
+
+  return ROLE_NAV_SECTIONS[subject.role]
+    .map((section) => ({
+      title: section.title,
+      items: section.items.filter((item) =>
+        canSubjectAccessPath(subject, item.href)
+      ),
+    }))
+    .filter((section) => section.items.length > 0);
+}
 
 export function getNavSectionsForRole(
   role: Role

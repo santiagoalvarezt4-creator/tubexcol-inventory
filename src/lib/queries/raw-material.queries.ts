@@ -6,7 +6,7 @@ import {
   ThirdPartyType,
   UnitType,
 } from "../../generated/prisma/client";
-import { canRoleViewCosts } from "../auth/roles";
+import { canSubjectViewCosts, type PermissionSubject } from "../auth/roles";
 import { prisma } from "../prisma";
 import { RAW_MATERIAL_ITEM_TYPES } from "../../validations/raw-material.schema";
 
@@ -91,9 +91,11 @@ export type RawMaterialPageData =
  * es `ADMIN` o `CONTABILIDAD`. Para cualquier otro rol, los costos jamás salen de Prisma.
  */
 export async function getRawMaterialPageData(
-  role: Role
+  subjectOrRole: PermissionSubject | Role
 ): Promise<RawMaterialPageData> {
-  const showCosts = canRoleViewCosts(role);
+  const subject: PermissionSubject =
+    typeof subjectOrRole === "string" ? { role: subjectOrRole } : subjectOrRole;
+  const showCosts = canSubjectViewCosts(subject);
 
   const [
     rawMaterialStockRows,

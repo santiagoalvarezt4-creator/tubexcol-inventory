@@ -1,5 +1,4 @@
 import { NextResponse, type NextRequest } from "next/server";
-import { canRoleAccessPath } from "./lib/auth/roles";
 import { SESSION_COOKIE_NAME, verifySessionToken } from "./lib/auth/token";
 
 export async function proxy(request: NextRequest): Promise<NextResponse> {
@@ -42,10 +41,6 @@ export async function proxy(request: NextRequest): Promise<NextResponse> {
       response.cookies.delete(SESSION_COOKIE_NAME);
     }
     return response;
-  }
-
-  if (!canRoleAccessPath(session.role, pathname)) {
-    return NextResponse.redirect(new URL("/dashboard", request.url));
   }
 
   return NextResponse.next();

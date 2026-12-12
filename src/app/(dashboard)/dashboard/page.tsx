@@ -5,6 +5,7 @@ import { ArrowRight } from "lucide-react";
 import { PipeThumbnail } from "@/components/brand/pipe-thumbnail";
 import { StockStatusBadge } from "@/components/inventory/stock-status-badge";
 import { MovementTypeBadge } from "@/components/kardex/movement-type-badge";
+import { GuideHint } from "@/components/layout/guide-mode-context";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
@@ -20,7 +21,11 @@ import {
   ReceiptStatus,
   Role,
 } from "@/generated/prisma/enums";
-import { getRoleMetadata } from "@/lib/auth/roles";
+import {
+  canSubjectAccessPath,
+  getRoleMetadata,
+  type PermissionSubject,
+} from "@/lib/auth/roles";
 import { getCurrentUser } from "@/lib/auth/session";
 import {
   formatColombiaDateTime,
@@ -55,12 +60,20 @@ interface MetricCardItem {
 }
 
 const PRIMARY_ACTION_BY_ROLE: Readonly<Record<Role, PrimaryActionConfig>> = {
+  [Role.SUPERADMIN]: {
+    label: "Usuarios y Licencia",
+    href: "/dashboard/usuarios",
+  },
   [Role.ADMIN]: {
     label: "Auditoría Kardex",
     href: "/dashboard/kardex",
   },
   [Role.PRODUCCION]: {
     label: "Programar Orden OP",
+    href: "/dashboard/produccion",
+  },
+  [Role.OPERARIO_MAQUINA]: {
+    label: "Reportar Turno OP",
     href: "/dashboard/produccion",
   },
   [Role.LOGISTICA]: {
@@ -81,11 +94,37 @@ const PRIMARY_ACTION_BY_ROLE: Readonly<Record<Role, PrimaryActionConfig>> = {
   },
 };
 
+const FALLBACK_ACTIONS: readonly PrimaryActionConfig[] = [
+  { label: "Producción y Máquinas", href: "/dashboard/produccion" },
+  { label: "Materia Prima", href: "/dashboard/materia-prima" },
+  { label: "Inventario y Lotes", href: "/dashboard/inventario" },
+  { label: "Ventas y Devoluciones", href: "/dashboard/ventas" },
+  { label: "Reservas Clientes", href: "/dashboard/reservas" },
+  { label: "Auditoría Kardex", href: "/dashboard/kardex" },
+  { label: "Recetas y Fórmulas", href: "/dashboard/recetas" },
+  { label: "Catálogo y Terceros", href: "/dashboard/catalogo" },
+  { label: "Usuarios y Permisos", href: "/dashboard/usuarios" },
+];
+
+function resolvePrimaryAction(
+  subject: PermissionSubject
+): PrimaryActionConfig | null {
+  const preferred = PRIMARY_ACTION_BY_ROLE[subject.role];
+  if (canSubjectAccessPath(subject, preferred.href)) {
+    return preferred;
+  }
+  return (
+    FALLBACK_ACTIONS.find((candidate) =>
+      canSubjectAccessPath(subject, candidate.href)
+    ) ?? null
+  );
+}
+
 const RECEIPT_STATUS_DOTS: Readonly<
   Record<ReceiptStatus, { readonly label: string; readonly dotClass: string }>
 > = {
   [ReceiptStatus.PENDIENTE_LOGISTICA]: {
-    label: "Pend. Báscula",
+    label: "Recibido Muelle",
     dotClass: "bg-amber-500",
   },
   [ReceiptStatus.PENDIENTE_CONTABILIDAD]: {
@@ -139,7 +178,7 @@ function buildMetricsForRole(
   role: Role,
   data: DashboardPageData
 ): readonly [MetricCardItem, MetricCardItem, MetricCardItem] {
-  if (role === Role.ADMIN && data.canViewCosts) {
+  if ((role === Role.ADMIN || role === Role.SUPERADMIN) && data.canViewCosts) {
     return [
       {
         label: "Valor Inventario COP",
@@ -180,9 +219,9 @@ function buildMetricsForRole(
   if (role === Role.LOGISTICA) {
     return [
       {
-        label: "Pendientes Báscula",
-        value: formatInteger(data.pendingLogisticsReceiptsCount),
-        tone: data.pendingLogisticsReceiptsCount > 0 ? "alert" : "default",
+        label: "Pend. Contabilidad",
+        value: formatInteger(data.pendingAccountingReceiptsCount),
+        tone: data.pendingAccountingReceiptsCount > 0 ? "alert" : "default",
       },
       {
         label: "Materia Prima",
@@ -195,7 +234,7 @@ function buildMetricsForRole(
     ];
   }
 
-  if (role === Role.PRODUCCION) {
+  if (role === Role.PRODUCCION || role === Role.OPERARIO_MAQUINA) {
     return [
       {
         label: "En Máquina",
@@ -314,16 +353,17 @@ async function DashboardOperationalContent(): Promise<ReactElement> {
 
   const isReceiptRole =
     user.role === Role.LOGISTICA || user.role === Role.CONTABILIDAD;
-  const isProductionRole = user.role === Role.PRODUCCION;
+  const isProductionRole =
+    user.role === Role.PRODUCCION || user.role === Role.OPERARIO_MAQUINA;
 
   const [data, rawMaterialData, productionData] = await Promise.all([
-    getDashboardPageData(user.role),
-    isReceiptRole ? getRawMaterialPageData(user.role) : Promise.resolve(null),
+    getDashboardPageData(user),
+    isReceiptRole ? getRawMaterialPageData(user) : Promise.resolve(null),
     isProductionRole ? getProductionPageData() : Promise.resolve(null),
   ]);
 
   const roleMeta = getRoleMetadata(user.role);
-  const primaryAction = PRIMARY_ACTION_BY_ROLE[user.role];
+  const primaryAction = resolvePrimaryAction(user);
   const metrics = buildMetricsForRole(user.role, data);
 
   const receiptsTray = rawMaterialData
@@ -349,13 +389,17 @@ async function DashboardOperationalContent(): Promise<ReactElement> {
           </h1>
         </div>
 
-        <Button
-          asChild
-          className="h-10 rounded-md px-5 text-xs font-semibold tracking-wider uppercase"
-        >
-          <Link href={primaryAction.href}>{primaryAction.label}</Link>
-        </Button>
+        {primaryAction ? (
+          <Button
+            asChild
+            className="h-10 rounded-md px-5 text-xs font-semibold tracking-wider uppercase"
+          >
+            <Link href={primaryAction.href}>{primaryAction.label}</Link>
+          </Button>
+        ) : null}
       </header>
+
+      <GuideHint text="Ejemplo: Usa el botón superior derecho para ir directo a tu tarea principal del turno y revisa abajo tus 5 pendientes prioritarios." />
 
       {/* Zona 2: 3 métricas protagonistas sin texto de relleno */}
       <section

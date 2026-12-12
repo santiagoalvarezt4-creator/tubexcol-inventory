@@ -17,6 +17,7 @@ import {
 } from "lucide-react";
 import { toast } from "sonner";
 import { advanceSaleStatusAction } from "@/actions/sales.actions";
+import { GuideHint } from "@/components/layout/guide-mode-context";
 import { CreateSaleDialog } from "@/components/sales/create-sale-dialog";
 import {
   RegisterReturnDialog,
@@ -264,6 +265,8 @@ export function SalesPanel({
         ) : null}
       </div>
 
+      <GuideHint text="Ejemplo: Si vendes 2.000 tubos y hay 120 en bodega, se alistan los 120 por FIFO y se crea automáticamente una OP por los 1.880 faltantes." />
+
       {/* Buscador destacado por Código de Venta (VTA-...) para devoluciones rápidas */}
       <Card className="border-primary/30 bg-white shadow-none">
         <CardHeader className="pb-3">
@@ -328,33 +331,40 @@ export function SalesPanel({
                       </div>
                       <div className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-slate-600">
                         {match.items.map((line) => (
-                          <span key={line.id} className="tabular-nums">
-                            <span className="font-mono text-slate-500">
-                              {line.sku}
-                            </span>{" "}
-                            ×{" "}
-                            <strong>
-                              {formatDecimalQuantity(
-                                line.quantitySold,
-                                line.unitType
-                              )}
-                            </strong>{" "}
-                            {UNIT_TYPE_SHORT[line.unitType]}
-                            {compareDecimalStrings(
-                              line.quantityReturned,
-                              "0",
-                              3
-                            ) > 0 ? (
-                              <span className="ml-1 text-orange-700">
-                                (Devuelto:{" "}
+                          <div key={line.id}>
+                            <span className="tabular-nums">
+                              <span className="font-mono text-slate-500">
+                                {line.sku}
+                              </span>{" "}
+                              ×{" "}
+                              <strong>
                                 {formatDecimalQuantity(
-                                  line.quantityReturned,
+                                  line.quantitySold,
                                   line.unitType
                                 )}
-                                )
-                              </span>
+                              </strong>{" "}
+                              {UNIT_TYPE_SHORT[line.unitType]}
+                              {compareDecimalStrings(
+                                line.quantityReturned,
+                                "0",
+                                3
+                              ) > 0 ? (
+                                <span className="ml-1 text-orange-700">
+                                  (Devuelto:{" "}
+                                  {formatDecimalQuantity(
+                                    line.quantityReturned,
+                                    line.unitType
+                                  )}
+                                  )
+                                </span>
+                              ) : null}
+                            </span>
+                            {line.fulfillmentSplitLabel ? (
+                              <p className="mt-0.5 text-xs text-slate-600 tabular-nums">
+                                {line.fulfillmentSplitLabel}
+                              </p>
                             ) : null}
-                          </span>
+                          </div>
                         ))}
                       </div>
                     </div>
@@ -581,35 +591,39 @@ export function SalesPanel({
                                   3
                                 ) > 0;
                               return (
-                                <li
-                                  key={line.id}
-                                  className="flex flex-wrap items-center gap-1.5"
-                                >
-                                  <span className="font-mono text-[11px] text-slate-500">
-                                    {line.sku}
-                                  </span>
-                                  <span className="text-slate-800">
-                                    {line.name}
-                                  </span>
-                                  <span className="font-semibold text-slate-900 tabular-nums">
-                                    ×{" "}
-                                    {formatDecimalQuantity(
-                                      line.quantitySold,
-                                      line.unitType
-                                    )}{" "}
-                                    {UNIT_TYPE_SHORT[line.unitType]}
-                                  </span>
-                                  {hasReturns ? (
-                                    <Badge
-                                      variant="outline"
-                                      className="border-orange-200 bg-orange-50 px-1.5 py-0 text-[10px] text-orange-800"
-                                    >
-                                      Dev:{" "}
+                                <li key={line.id} className="space-y-0.5">
+                                  <div className="flex flex-wrap items-center gap-1.5">
+                                    <span className="font-mono text-[11px] text-slate-500">
+                                      {line.sku}
+                                    </span>
+                                    <span className="text-slate-800">
+                                      {line.name}
+                                    </span>
+                                    <span className="font-semibold text-slate-900 tabular-nums">
+                                      ×{" "}
                                       {formatDecimalQuantity(
-                                        line.quantityReturned,
+                                        line.quantitySold,
                                         line.unitType
-                                      )}
-                                    </Badge>
+                                      )}{" "}
+                                      {UNIT_TYPE_SHORT[line.unitType]}
+                                    </span>
+                                    {hasReturns ? (
+                                      <Badge
+                                        variant="outline"
+                                        className="border-orange-200 bg-orange-50 px-1.5 py-0 text-[10px] text-orange-800"
+                                      >
+                                        Dev:{" "}
+                                        {formatDecimalQuantity(
+                                          line.quantityReturned,
+                                          line.unitType
+                                        )}
+                                      </Badge>
+                                    ) : null}
+                                  </div>
+                                  {line.fulfillmentSplitLabel ? (
+                                    <p className="text-xs text-slate-600 tabular-nums">
+                                      {line.fulfillmentSplitLabel}
+                                    </p>
                                   ) : null}
                                 </li>
                               );

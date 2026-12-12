@@ -5,7 +5,7 @@ import {
   Role,
   UnitType,
 } from "../../generated/prisma/client";
-import { canRoleViewCosts } from "../auth/roles";
+import { canSubjectViewCosts, type PermissionSubject } from "../auth/roles";
 import { prisma } from "../prisma";
 
 export interface CategoryOption {
@@ -99,9 +99,11 @@ export type InventoryPageData =
  * en Prisma cuando `canRoleViewCosts(role)` es `true` (`ADMIN` y `CONTABILIDAD`).
  */
 export async function getInventoryPageData(
-  role: Role
+  subjectOrRole: PermissionSubject | Role
 ): Promise<InventoryPageData> {
-  const showCosts = canRoleViewCosts(role);
+  const subject: PermissionSubject =
+    typeof subjectOrRole === "string" ? { role: subjectOrRole } : subjectOrRole;
+  const showCosts = canSubjectViewCosts(subject);
 
   const [categories, locations, rawLots] = await Promise.all([
     prisma.category.findMany({

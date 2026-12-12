@@ -59,20 +59,26 @@ export interface ReceiptRowActionsProps {
   readonly receipt: StandardReceiptRow | CostAwareReceiptRow;
   readonly userRole: Role;
   readonly locations: readonly WarehouseLocationOption[];
+  readonly allowReject?: boolean;
+  readonly allowApproveAccounting?: boolean;
 }
 
 export function ReceiptRowActions({
   receipt,
   userRole,
   locations,
+  allowReject,
+  allowApproveAccounting,
 }: ReceiptRowActionsProps): ReactElement {
   const isPendingReview =
     receipt.status === ReceiptStatus.PENDIENTE_CONTABILIDAD ||
     receipt.status === ReceiptStatus.PENDIENTE_LOGISTICA;
 
-  const canRejectPhysicalLoad = isPendingReview && userRole === Role.LOGISTICA;
+  const canRejectPhysicalLoad =
+    isPendingReview && (allowReject ?? userRole === Role.LOGISTICA);
   const canApproveAccounting =
-    isPendingReview && userRole === Role.CONTABILIDAD;
+    isPendingReview &&
+    (allowApproveAccounting ?? userRole === Role.CONTABILIDAD);
 
   if (receipt.status === ReceiptStatus.APROBADO_ALMACEN) {
     return (

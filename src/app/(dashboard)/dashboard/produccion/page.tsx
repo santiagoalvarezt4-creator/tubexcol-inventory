@@ -1,8 +1,7 @@
 import { Suspense, type ReactElement } from "react";
 import { redirect } from "next/navigation";
 import { ProductionPanel } from "@/components/production/production-panel";
-import { Role } from "@/generated/prisma/enums";
-import { canRoleAccessPath } from "@/lib/auth/roles";
+import { canSubjectAccessPath, subjectHasPermission } from "@/lib/auth/roles";
 import { getCurrentUser } from "@/lib/auth/session";
 import { getProductionPageData } from "@/lib/queries/production.queries";
 
@@ -13,19 +12,20 @@ async function ProductionPageContent(): Promise<ReactElement> {
     redirect("/login?expired=1");
   }
 
-  if (!canRoleAccessPath(user.role, "/dashboard/produccion")) {
+  if (!canSubjectAccessPath(user, "/dashboard/produccion")) {
     redirect("/dashboard");
   }
 
   const data = await getProductionPageData();
-  // Únicamente Ingeniería y Producción programa, inicia y cierra turnos; Gerencia supervisa en lectura ejecutiva
-  const canOperateProduction = user.role === Role.PRODUCCION;
+  const canCreateOrder = subjectHasPermission(user, "PROD_CREAR_OP");
+  const canReportShift = subjectHasPermission(user, "PROD_REPORTAR_TURNO");
 
   return (
     <div className="mx-auto max-w-7xl">
       <ProductionPanel
         data={data}
-        canOperateProduction={canOperateProduction}
+        canCreateOrder={canCreateOrder}
+        canReportShift={canReportShift}
       />
     </div>
   );

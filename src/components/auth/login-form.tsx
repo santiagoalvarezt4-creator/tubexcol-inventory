@@ -23,6 +23,12 @@ interface DemoAccount {
 
 const DEMO_ACCOUNTS: readonly DemoAccount[] = [
   {
+    roleLabel: "SUPERADMIN",
+    label: "Superadmin Soporte (SUPERADMIN)",
+    email: "soporte@tubexcol.com",
+    password: "Tubexcol2026*",
+  },
+  {
     roleLabel: "ADMIN",
     label: "Gerencia General (ADMIN)",
     email: "admin@tubexcol.com",
@@ -32,6 +38,12 @@ const DEMO_ACCOUNTS: readonly DemoAccount[] = [
     roleLabel: "PRODUCCION",
     label: "Ingeniería y Producción (PRODUCCION)",
     email: "produccion@tubexcol.com",
+    password: "Tubexcol2026*",
+  },
+  {
+    roleLabel: "OPERARIO_MAQUINA",
+    label: "Operario de Máquina (OPERARIO_MAQUINA)",
+    email: "operario@tubexcol.com",
     password: "Tubexcol2026*",
   },
   {

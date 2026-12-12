@@ -8,8 +8,10 @@ export interface RoleBadgeProps {
 }
 
 const ROLE_DOT_CLASSES: Readonly<Record<Role, string>> = {
+  [Role.SUPERADMIN]: "bg-indigo-600",
   [Role.ADMIN]: "bg-slate-900",
   [Role.PRODUCCION]: "bg-primary",
+  [Role.OPERARIO_MAQUINA]: "bg-cyan-600",
   [Role.LOGISTICA]: "bg-sky-500",
   [Role.CONTABILIDAD]: "bg-emerald-500",
   [Role.BODEGUERO]: "bg-amber-500",

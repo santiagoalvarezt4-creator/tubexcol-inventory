@@ -21,6 +21,7 @@ import { CreateItemDialog } from "@/components/inventory/create-item-dialog";
 import { LotStatusBadge } from "@/components/inventory/lot-status-badge";
 import { StockStatusBadge } from "@/components/inventory/stock-status-badge";
 import { TransferLotDialog } from "@/components/inventory/transfer-lot-dialog";
+import { GuideHint } from "@/components/layout/guide-mode-context";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -311,6 +312,8 @@ export function InventoryWorkspace({
           />
         ) : null}
       </header>
+
+      <GuideHint text="Ejemplo: Escanea un lote o pulsa 'Cámara' para ubicar su bodega exacta, imprimir su etiqueta Code-128 o mover su estado físico." />
 
       <BarcodeScannerBox
         items={data.items}

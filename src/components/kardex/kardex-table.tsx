@@ -11,6 +11,7 @@ import {
 import { toast } from "sonner";
 import { ManualAdjustmentDialog } from "@/components/kardex/manual-adjustment-dialog";
 import { MovementTypeBadge } from "@/components/kardex/movement-type-badge";
+import { GuideHint } from "@/components/layout/guide-mode-context";
 import { Button } from "@/components/ui/button";
 import {
   Card,
@@ -376,6 +377,8 @@ export function KardexTable({
           ) : null}
         </div>
       </header>
+
+      <GuideHint text="Ejemplo: Filtra por VTA-..., OP-... o LOT-... para auditar saldos inmutables o descarga la Plantilla World Office (.CSV) para contabilidad." />
 
       <Card className="rounded-md border border-slate-200 bg-white py-0 shadow-none ring-0">
         <CardHeader className="border-b border-slate-200 px-5 py-4">

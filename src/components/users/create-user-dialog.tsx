@@ -30,25 +30,38 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { Role } from "@/generated/prisma/enums";
-import { ALL_ROLES, getRoleMetadata } from "@/lib/auth/roles";
+import {
+  ALL_ROLES,
+  ASSIGNABLE_BY_ADMIN_ROLES,
+  getRoleMetadata,
+} from "@/lib/auth/roles";
 
-export function CreateUserDialog(): ReactElement {
+export interface CreateUserDialogProps {
+  readonly canAssignSuperAdmin?: boolean;
+}
+
+export function CreateUserDialog({
+  canAssignSuperAdmin = false,
+}: CreateUserDialogProps): ReactElement {
   const router = useRouter();
   const [open, setOpen] = useState(false);
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
-  const [role, setRole] = useState<Role>(Role.BODEGUERO);
+  const [role, setRole] = useState<Role>(Role.OPERARIO_MAQUINA);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [isPending, startTransition] = useTransition();
 
+  const availableRoles = canAssignSuperAdmin
+    ? ALL_ROLES
+    : ASSIGNABLE_BY_ADMIN_ROLES;
   const selectedRoleMeta = getRoleMetadata(role);
 
   function resetForm(): void {
     setName("");
     setEmail("");
     setPassword("");
-    setRole(Role.BODEGUERO);
+    setRole(Role.OPERARIO_MAQUINA);
     setErrorMessage(null);
   }
 
@@ -107,8 +120,8 @@ export function CreateUserDialog(): ReactElement {
             Crear Cuenta de Empleado
           </DialogTitle>
           <DialogDescription>
-            Asigna credenciales corporativas y el rol operativo exacto para
-            controlar accesos y visibilidad de costos.
+            La cuenta nace pendiente de aprobación y sin permisos activos hasta
+            que apruebes su ingreso y marques sus casillas permitidas.
           </DialogDescription>
         </DialogHeader>
 
@@ -117,7 +130,7 @@ export function CreateUserDialog(): ReactElement {
             <Label htmlFor="user-name">Nombre completo</Label>
             <Input
               id="user-name"
-              placeholder="Ej. Carlos Andrés Ramírez"
+              placeholder="Ej. Miguel Ángel Castaño"
               value={name}
               onChange={(e) => setName(e.target.value)}
               required
@@ -129,7 +142,7 @@ export function CreateUserDialog(): ReactElement {
             <Input
               id="user-email"
               type="email"
-              placeholder="Ej. carlos.ramirez@tubexcol.com"
+              placeholder="Ej. miguel.castano@tubexcol.com"
               value={email}
               onChange={(e) => setEmail(e.target.value)}
               required
@@ -151,7 +164,7 @@ export function CreateUserDialog(): ReactElement {
             </div>
 
             <div className="space-y-1.5">
-              <Label htmlFor="user-role">Rol operativo</Label>
+              <Label htmlFor="user-role">Rol base</Label>
               <Select
                 value={role}
                 onValueChange={(value) => setRole(value as Role)}
@@ -160,11 +173,11 @@ export function CreateUserDialog(): ReactElement {
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
-                  {ALL_ROLES.map((r) => {
+                  {availableRoles.map((r) => {
                     const meta = getRoleMetadata(r);
                     return (
                       <SelectItem key={r} value={r}>
-                        {meta.label} ({meta.areaLabel})
+                        {meta.label}
                       </SelectItem>
                     );
                   })}
@@ -175,12 +188,9 @@ export function CreateUserDialog(): ReactElement {
 
           <div className="rounded-md border border-slate-200 bg-slate-50 p-3 text-xs text-slate-600">
             <p className="font-semibold text-slate-800">
-              Alcance del rol {selectedRoleMeta.label}:
+              {selectedRoleMeta.label}:
             </p>
             <p className="mt-0.5">{selectedRoleMeta.scopeSummary}</p>
-            <p className="mt-1 text-[11px] text-slate-500">
-              Costos COP: {selectedRoleMeta.costVisibilityLabel}
-            </p>
           </div>
 
           {errorMessage ? (
@@ -200,7 +210,7 @@ export function CreateUserDialog(): ReactElement {
             </Button>
             <Button type="submit" disabled={isPending} className="gap-2">
               {isPending ? <Loader2 className="h-4 w-4 animate-spin" /> : null}
-              Crear Empleado
+              Registrar Empleado
             </Button>
           </DialogFooter>
         </form>

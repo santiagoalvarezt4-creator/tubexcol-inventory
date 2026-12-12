@@ -14,6 +14,7 @@ import {
 import { toast } from "sonner";
 import { startProductionOrderAction } from "@/actions/production.actions";
 import { BarcodeLabelDialog } from "@/components/brand/barcode-label-dialog";
+import { GuideHint } from "@/components/layout/guide-mode-context";
 import { CompleteOrderDialog } from "@/components/production/complete-order-dialog";
 import { CreateOrderDialog } from "@/components/production/create-order-dialog";
 import { MachineStatusCards } from "@/components/production/machine-status-cards";
@@ -73,12 +74,14 @@ const ORDER_STATUS_BADGE: Readonly<
 
 export interface ProductionPanelProps {
   readonly data: ProductionPageData;
-  readonly canOperateProduction: boolean;
+  readonly canCreateOrder: boolean;
+  readonly canReportShift: boolean;
 }
 
 export function ProductionPanel({
   data,
-  canOperateProduction,
+  canCreateOrder,
+  canReportShift,
 }: ProductionPanelProps): ReactElement {
   const router = useRouter();
   const [activeTab, setActiveTab] = useState<StatusTab>("ALL");
@@ -194,13 +197,15 @@ export function ProductionPanel({
           </p>
         </div>
 
-        {canOperateProduction ? (
+        {canCreateOrder ? (
           <CreateOrderDialog
             formulatedItems={data.formulatedItems}
             machines={data.machines}
           />
         ) : null}
       </header>
+
+      <GuideHint text="Ejemplo: Inicia una orden OP en EXT-01 para generar su lote con código de barras; al cerrar turno reporta tubos buenos y Kg de Scrap." />
 
       <MachineStatusCards machines={data.machines} />
 
@@ -448,7 +453,7 @@ export function ProductionPanel({
 
                     <TableCell className="px-4 py-3.5 text-right align-top">
                       {order.status === ProductionOrderStatus.PROGRAMADA &&
-                      canOperateProduction ? (
+                      canReportShift ? (
                         <div className="flex flex-col items-end gap-1">
                           <Button
                             type="button"
@@ -477,7 +482,7 @@ export function ProductionPanel({
                           ) : null}
                         </div>
                       ) : order.status === ProductionOrderStatus.EN_PROCESO &&
-                        canOperateProduction ? (
+                        canReportShift ? (
                         <CompleteOrderDialog
                           order={order}
                           locations={data.locations}

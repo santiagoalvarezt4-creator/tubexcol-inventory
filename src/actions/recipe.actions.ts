@@ -2,8 +2,8 @@
 
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
-import { Prisma, Role } from "../generated/prisma/client";
-import { AuthError, requireRole } from "../lib/auth/session";
+import { Prisma } from "../generated/prisma/client";
+import { AuthError, requirePermission } from "../lib/auth/session";
 import { prisma } from "../lib/prisma";
 import { isValidQuantityForUnit } from "../validations/raw-material.schema";
 import {
@@ -89,7 +89,7 @@ export async function createRecipeAction(
   rawInput: unknown
 ): Promise<RecipeActionResult<RecipeMutationData>> {
   try {
-    await requireRole([Role.PRODUCCION]);
+    await requirePermission(["PROD_GESTIONAR_RECETAS"]);
 
     const parsed = createRecipeSchema.safeParse(rawInput);
     if (!parsed.success) {
@@ -213,7 +213,7 @@ export async function duplicateRecipeAction(
   rawInput: unknown
 ): Promise<RecipeActionResult<RecipeMutationData>> {
   try {
-    await requireRole([Role.PRODUCCION]);
+    await requirePermission(["PROD_GESTIONAR_RECETAS"]);
 
     const parsed = duplicateRecipeSchema.safeParse(rawInput);
     if (!parsed.success) {
@@ -320,7 +320,7 @@ export async function toggleRecipeActiveAction(
   rawInput: unknown
 ): Promise<RecipeActionResult<ToggleRecipeResultData>> {
   try {
-    await requireRole([Role.PRODUCCION]);
+    await requirePermission(["PROD_GESTIONAR_RECETAS"]);
 
     const parsed = toggleRecipeStatusSchema.safeParse(rawInput);
     if (!parsed.success) {

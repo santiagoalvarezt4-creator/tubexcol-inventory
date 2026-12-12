@@ -9,10 +9,12 @@ import {
   Prisma,
   ProductionOrderStatus,
   ReservationStatus,
-  Role,
 } from "../generated/prisma/client";
-import { canRoleViewCosts } from "../lib/auth/roles";
-import { AuthError, requireRole } from "../lib/auth/session";
+import {
+  AuthError,
+  canUserViewCosts,
+  requirePermission,
+} from "../lib/auth/session";
 import {
   LOT_ALLOWED_TRANSITIONS,
   LOT_STATUS_LABELS,
@@ -108,7 +110,7 @@ export async function createItemAction(
   rawInput: unknown
 ): Promise<InventoryActionResult<CreateItemResultData>> {
   try {
-    const sessionUser = await requireRole([Role.PRODUCCION, Role.BODEGUERO]);
+    const sessionUser = await requirePermission(["INV_CREAR_ITEM"]);
 
     const parsed = createItemSchema.safeParse(rawInput);
     if (!parsed.success) {
@@ -149,7 +151,7 @@ export async function createItemAction(
 
     // Regla estricta de privacidad: roles sin visibilidad de costos crean con unitCost = 0.00
     // para que Contabilidad o Administración completen el costeo posteriormente.
-    const resolvedUnitCost = canRoleViewCosts(sessionUser.role)
+    const resolvedUnitCost = canUserViewCosts(sessionUser)
       ? new Prisma.Decimal(input.unitCost)
       : new Prisma.Decimal("0.00");
 
@@ -232,7 +234,7 @@ export async function updateLotPhysicalStateAction(
   rawInput: unknown
 ): Promise<InventoryActionResult<UpdateLotStateResultData>> {
   try {
-    const sessionUser = await requireRole([Role.BODEGUERO, Role.LOGISTICA]);
+    const sessionUser = await requirePermission(["INV_MOVER_LOTES"]);
 
     const parsed = transferLotStatusSchema.safeParse(rawInput);
     if (!parsed.success) {
@@ -394,7 +396,7 @@ export async function toggleItemActiveAction(
   rawInput: unknown
 ): Promise<InventoryActionResult<ToggleItemActiveResultData>> {
   try {
-    await requireRole([Role.ADMIN, Role.PRODUCCION, Role.BODEGUERO]);
+    await requirePermission(["INV_DESACTIVAR_ITEM"]);
 
     const parsed = toggleItemActiveSchema.safeParse(rawInput);
     if (!parsed.success) {

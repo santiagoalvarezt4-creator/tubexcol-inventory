@@ -8,6 +8,7 @@ import {
   Search,
   Warehouse,
 } from "lucide-react";
+import { GuideHint } from "@/components/layout/guide-mode-context";
 import { CreateReceiptDialog } from "@/components/raw-material/create-receipt-dialog";
 import { ReceiptRowActions } from "@/components/raw-material/receipt-action-dialogs";
 import { ReceiptStepTracker } from "@/components/raw-material/receipt-step-tracker";
@@ -74,12 +75,16 @@ export interface RawMaterialPanelProps {
   readonly data: RawMaterialPageData;
   readonly userRole: Role;
   readonly canCreateReceipt: boolean;
+  readonly canRejectReceipt?: boolean;
+  readonly canApproveAccounting?: boolean;
 }
 
 export function RawMaterialPanel({
   data,
   userRole,
   canCreateReceipt,
+  canRejectReceipt,
+  canApproveAccounting,
 }: RawMaterialPanelProps): ReactElement {
   const [searchQuery, setSearchQuery] = useState<string>("");
   const [statusFilter, setStatusFilter] = useState<string>(ALL_STATUSES);
@@ -157,6 +162,8 @@ export function RawMaterialPanel({
           />
         ) : null}
       </header>
+
+      <GuideHint text="Ejemplo: Logística registra los Kg de la remisión del proveedor → Contabilidad valida el costo de factura y el lote entra automáticamente a Almacén." />
 
       <section
         aria-label="Resumen de materia prima"
@@ -395,6 +402,8 @@ export function RawMaterialPanel({
                         receipt={receipt}
                         userRole={userRole}
                         locations={data.locations}
+                        allowReject={canRejectReceipt}
+                        allowApproveAccounting={canApproveAccounting}
                       />
                     </TableCell>
                   </TableRow>

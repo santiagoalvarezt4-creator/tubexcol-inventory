@@ -49,6 +49,7 @@ export async function loginAction(
       passwordHash: true,
       role: true,
       active: true,
+      isApproved: true,
     },
   });
 
@@ -68,6 +69,13 @@ export async function loginAction(
   if (!user.active) {
     return {
       error: "Tu usuario está inactivo. Contacta al administrador del sistema.",
+    };
+  }
+
+  if (!user.isApproved) {
+    return {
+      error:
+        "Tu cuenta está pendiente de aprobación y asignación de permisos por Gerencia.",
     };
   }
 

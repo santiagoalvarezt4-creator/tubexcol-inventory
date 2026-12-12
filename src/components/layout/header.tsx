@@ -1,11 +1,13 @@
 "use client";
 
 import type { ReactElement } from "react";
-import { LogOut, Menu } from "lucide-react";
+import { HelpCircle, LogOut, Menu } from "lucide-react";
 import { logoutAction } from "@/actions/auth.actions";
 import { Button } from "@/components/ui/button";
 import { Separator } from "@/components/ui/separator";
+import { cn } from "@/lib/utils";
 import type { SessionPayload } from "@/validations/auth.schema";
+import { useGuideMode } from "./guide-mode-context";
 import { RoleBadge } from "./role-badge";
 
 export interface HeaderProps {
@@ -14,6 +16,8 @@ export interface HeaderProps {
 }
 
 export function Header({ user, onOpenMobileMenu }: HeaderProps): ReactElement {
+  const { guideEnabled, toggleGuide } = useGuideMode();
+
   return (
     <header className="sticky top-0 z-20 flex h-14 items-center justify-between border-b border-slate-200 bg-white px-4 lg:px-6">
       <div className="flex items-center gap-3">
@@ -40,9 +44,31 @@ export function Header({ user, onOpenMobileMenu }: HeaderProps): ReactElement {
         </div>
       </div>
 
-      <div className="flex items-center gap-3">
+      <div className="flex items-center gap-2.5 sm:gap-3">
+        <button
+          type="button"
+          role="switch"
+          aria-checked={guideEnabled}
+          aria-label="Activar o desactivar ayuda contextual"
+          onClick={toggleGuide}
+          className={cn(
+            "inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-md border px-2.5 text-xs font-medium transition-colors",
+            guideEnabled
+              ? "border-primary/40 bg-primary/10 text-primary"
+              : "border-slate-200 bg-slate-50 text-slate-600 hover:bg-slate-100 hover:text-slate-900"
+          )}
+        >
+          <HelpCircle className="size-3.5" />
+          <span>Guía: {guideEnabled ? "ON" : "OFF"}</span>
+        </button>
+
+        <Separator
+          orientation="vertical"
+          className="hidden h-5 bg-slate-200 sm:block"
+        />
+
         <div className="flex items-center gap-2.5 text-right">
-          <div className="hidden flex-col sm:flex">
+          <div className="hidden flex-col md:flex">
             <span className="text-sm leading-tight font-medium text-slate-900">
               {user.name}
             </span>

@@ -5,7 +5,7 @@ import {
   type InventoryTabKey,
   type StockFilterValue,
 } from "@/components/inventory/inventory-workspace";
-import { Role } from "@/generated/prisma/enums";
+import { canSubjectAccessPath, subjectHasPermission } from "@/lib/auth/roles";
 import { getCurrentUser } from "@/lib/auth/session";
 import { getInventoryPageData } from "@/lib/queries/inventory.queries";
 
@@ -41,21 +41,18 @@ async function InventoryPageContent({
     redirect("/login?expired=1");
   }
 
+  if (!canSubjectAccessPath(user, "/dashboard/inventario")) {
+    redirect("/dashboard");
+  }
+
   const [params, data] = await Promise.all([
     searchParams,
-    getInventoryPageData(user.role),
+    getInventoryPageData(user),
   ]);
 
-  const canCreateItem =
-    user.role === Role.PRODUCCION || user.role === Role.BODEGUERO;
-
-  const canTransferLot =
-    user.role === Role.BODEGUERO || user.role === Role.LOGISTICA;
-
-  const canToggleItemActive =
-    user.role === Role.ADMIN ||
-    user.role === Role.PRODUCCION ||
-    user.role === Role.BODEGUERO;
+  const canCreateItem = subjectHasPermission(user, "INV_CREAR_ITEM");
+  const canTransferLot = subjectHasPermission(user, "INV_MOVER_LOTES");
+  const canToggleItemActive = subjectHasPermission(user, "INV_DESACTIVAR_ITEM");
 
   return (
     <div className="mx-auto max-w-7xl">

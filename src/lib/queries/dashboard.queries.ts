@@ -9,7 +9,7 @@ import {
   SaleOrderStatus,
   UnitType,
 } from "../../generated/prisma/client";
-import { canRoleViewCosts } from "../auth/roles";
+import { canSubjectViewCosts, type PermissionSubject } from "../auth/roles";
 import { prisma } from "../prisma";
 
 export interface DashboardAlertItem {
@@ -246,9 +246,11 @@ function summarizeItems(items: readonly ItemMetricRow[]): {
  * cuando `canRoleViewCosts(role)` es `true` (`ADMIN` y `CONTABILIDAD`).
  */
 export async function getDashboardPageData(
-  role: Role
+  subjectOrRole: PermissionSubject | Role
 ): Promise<DashboardPageData> {
-  const showCosts = canRoleViewCosts(role);
+  const subject: PermissionSubject =
+    typeof subjectOrRole === "string" ? { role: subjectOrRole } : subjectOrRole;
+  const showCosts = canSubjectViewCosts(subject);
   const startOfToday = getStartOfTodayColombia();
   const nowMs = Date.now();
 

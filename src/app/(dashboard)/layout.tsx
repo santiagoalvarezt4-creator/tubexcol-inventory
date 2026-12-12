@@ -1,7 +1,7 @@
 import { Suspense, type ReactElement, type ReactNode } from "react";
 import { redirect } from "next/navigation";
 import { DashboardShell } from "@/components/layout/dashboard-shell";
-import { getCurrentUser } from "@/lib/auth/session";
+import { getCurrentUser, getSystemContractState } from "@/lib/auth/session";
 
 export interface DashboardLayoutProps {
   readonly children: ReactNode;
@@ -10,13 +10,20 @@ export interface DashboardLayoutProps {
 async function AuthenticatedDashboardShell({
   children,
 }: DashboardLayoutProps): Promise<ReactElement> {
-  const user = await getCurrentUser();
+  const [user, contract] = await Promise.all([
+    getCurrentUser(),
+    getSystemContractState(),
+  ]);
 
   if (!user) {
     redirect("/login?expired=1");
   }
 
-  return <DashboardShell user={user}>{children}</DashboardShell>;
+  return (
+    <DashboardShell user={user} contract={contract}>
+      {children}
+    </DashboardShell>
+  );
 }
 
 function DashboardShellFallback(): ReactElement {

@@ -8,7 +8,7 @@ import {
   Role,
   ThirdPartyType,
 } from "../generated/prisma/client";
-import { AuthError, requireRole } from "../lib/auth/session";
+import { AuthError, requirePermission } from "../lib/auth/session";
 import { prisma } from "../lib/prisma";
 import {
   createCategorySchema,
@@ -66,11 +66,7 @@ export async function createThirdPartyAction(
   rawInput: unknown
 ): Promise<AdminActionResult<{ readonly id: string; readonly name: string }>> {
   try {
-    const sessionUser = await requireRole([
-      Role.ADMIN,
-      Role.LOGISTICA,
-      Role.VENTAS,
-    ]);
+    const sessionUser = await requirePermission(["CATALOGO_GESTIONAR"]);
 
     const parsed = createThirdPartySchema.safeParse(rawInput);
     if (!parsed.success) {
@@ -85,6 +81,7 @@ export async function createThirdPartyAction(
 
     if (
       sessionUser.role !== Role.ADMIN &&
+      sessionUser.role !== Role.SUPERADMIN &&
       input.type === ThirdPartyType.PRODUCCION_INTERNA
     ) {
       return {
@@ -141,7 +138,7 @@ export async function createCategoryAction(rawInput: unknown): Promise<
   }>
 > {
   try {
-    await requireRole([Role.ADMIN]);
+    await requirePermission(["CATALOGO_GESTIONAR"]);
 
     const parsed = createCategorySchema.safeParse(rawInput);
     if (!parsed.success) {
@@ -205,7 +202,7 @@ export async function createLocationAction(
   rawInput: unknown
 ): Promise<AdminActionResult<{ readonly id: string; readonly name: string }>> {
   try {
-    await requireRole([Role.ADMIN]);
+    await requirePermission(["CATALOGO_GESTIONAR"]);
 
     const parsed = createLocationSchema.safeParse(rawInput);
     if (!parsed.success) {
@@ -263,7 +260,7 @@ export async function createMachineAction(rawInput: unknown): Promise<
   }>
 > {
   try {
-    await requireRole([Role.ADMIN, Role.PRODUCCION]);
+    await requirePermission(["CATALOGO_GESTIONAR"]);
 
     const parsed = createMachineSchema.safeParse(rawInput);
     if (!parsed.success) {
@@ -322,7 +319,7 @@ export async function toggleMachineStatusAction(rawInput: unknown): Promise<
   }>
 > {
   try {
-    await requireRole([Role.ADMIN, Role.PRODUCCION]);
+    await requirePermission(["CATALOGO_GESTIONAR"]);
 
     const parsed = toggleMachineStatusSchema.safeParse(rawInput);
     if (!parsed.success) {

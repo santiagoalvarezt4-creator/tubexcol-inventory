@@ -15,6 +15,7 @@ import {
 } from "lucide-react";
 import { toast } from "sonner";
 import { manageReservationAction } from "@/actions/reservation.actions";
+import { GuideHint } from "@/components/layout/guide-mode-context";
 import { CreateReservationDialog } from "@/components/reservations/create-reservation-dialog";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -218,6 +219,8 @@ export function ReservationsPanel({
           />
         ) : null}
       </div>
+
+      <GuideHint text="Ejemplo: Aparta stock libre para un cliente con fecha compromiso; esas unidades quedan bloqueadas hasta despacharlas o liberarlas." />
 
       {/* Tarjetas resumen */}
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">

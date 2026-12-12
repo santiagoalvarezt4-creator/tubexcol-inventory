@@ -1,8 +1,7 @@
 import { Suspense, type ReactElement } from "react";
 import { redirect } from "next/navigation";
 import { RecipesPanel } from "@/components/recipes/recipes-panel";
-import { Role } from "@/generated/prisma/enums";
-import { canRoleAccessPath } from "@/lib/auth/roles";
+import { canSubjectAccessPath, subjectHasPermission } from "@/lib/auth/roles";
 import { getCurrentUser } from "@/lib/auth/session";
 import { getRecipePageData } from "@/lib/queries/recipe.queries";
 
@@ -13,21 +12,19 @@ async function RecipesPageContent(): Promise<ReactElement> {
     redirect("/login?expired=1");
   }
 
-  if (!canRoleAccessPath(user.role, "/dashboard/recetas")) {
+  if (!canSubjectAccessPath(user, "/dashboard/recetas")) {
     redirect("/dashboard");
   }
 
-  const data = await getRecipePageData(user.role);
-  // Únicamente Ingeniería y Producción formula o modifica recetas; Gerencia y Contabilidad auditan costos
-  const canCreateOrDuplicate = user.role === Role.PRODUCCION;
-  const canToggleStatus = user.role === Role.PRODUCCION;
+  const data = await getRecipePageData(user);
+  const canManageRecipes = subjectHasPermission(user, "PROD_GESTIONAR_RECETAS");
 
   return (
     <div className="mx-auto max-w-7xl">
       <RecipesPanel
         data={data}
-        canCreateOrDuplicate={canCreateOrDuplicate}
-        canToggleStatus={canToggleStatus}
+        canCreateOrDuplicate={canManageRecipes}
+        canToggleStatus={canManageRecipes}
       />
     </div>
   );

@@ -1,7 +1,7 @@
 import { Suspense, type ReactElement } from "react";
 import { redirect } from "next/navigation";
 import { UsersPanel } from "@/components/users/users-panel";
-import { Role } from "@/generated/prisma/enums";
+import { canSubjectAccessPath } from "@/lib/auth/roles";
 import { getCurrentUser } from "@/lib/auth/session";
 import { getUsersPageData } from "@/lib/queries/admin.queries";
 
@@ -12,7 +12,7 @@ async function UsersPageContent(): Promise<ReactElement> {
     redirect("/login?expired=1");
   }
 
-  if (user.role !== Role.ADMIN) {
+  if (!canSubjectAccessPath(user, "/dashboard/usuarios")) {
     redirect("/dashboard");
   }
 
@@ -20,7 +20,11 @@ async function UsersPageContent(): Promise<ReactElement> {
 
   return (
     <div className="mx-auto max-w-7xl">
-      <UsersPanel data={data} currentUserId={user.userId} />
+      <UsersPanel
+        data={data}
+        currentUserId={user.userId}
+        currentUserRole={user.role}
+      />
     </div>
   );
 }

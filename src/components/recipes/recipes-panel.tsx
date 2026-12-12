@@ -9,6 +9,7 @@ import {
   TrendingDown,
 } from "lucide-react";
 import { PipeThumbnail } from "@/components/brand/pipe-thumbnail";
+import { GuideHint } from "@/components/layout/guide-mode-context";
 import { RecipeCard } from "@/components/recipes/recipe-card";
 import { RecipeFormDialog } from "@/components/recipes/recipe-form-dialog";
 import { Badge } from "@/components/ui/badge";
@@ -182,6 +183,8 @@ export function RecipesPanel({
           />
         ) : null}
       </header>
+
+      <GuideHint text="Ejemplo: Escribe una meta en el simulador de lote de cualquier fórmula para verificar al instante si alcanzan los Kg de materia prima en bodega." />
 
       <section
         aria-label="Resumen de formulación"

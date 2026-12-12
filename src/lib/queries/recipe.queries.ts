@@ -4,7 +4,7 @@ import {
   Role,
   UnitType,
 } from "../../generated/prisma/client";
-import { canRoleViewCosts } from "../auth/roles";
+import { canSubjectViewCosts, type PermissionSubject } from "../auth/roles";
 import { prisma } from "../prisma";
 import {
   RECIPE_INGREDIENT_ITEM_TYPES,
@@ -102,8 +102,12 @@ export type RecipePageData =
  * Consulta de Recetas y Formulación con aislamiento estricto de costos en Prisma.
  * Todos los pesos, porcentajes y costos teóricos se calculan con `Prisma.Decimal`.
  */
-export async function getRecipePageData(role: Role): Promise<RecipePageData> {
-  const showCosts = canRoleViewCosts(role);
+export async function getRecipePageData(
+  subjectOrRole: PermissionSubject | Role
+): Promise<RecipePageData> {
+  const subject: PermissionSubject =
+    typeof subjectOrRole === "string" ? { role: subjectOrRole } : subjectOrRole;
+  const showCosts = canSubjectViewCosts(subject);
 
   const outputItemsRaw = await prisma.item.findMany({
     where: {

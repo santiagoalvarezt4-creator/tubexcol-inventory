@@ -8,11 +8,10 @@ import {
   MovementType,
   Prisma,
   ReceiptStatus,
-  Role,
   ThirdPartyType,
   UnitType,
 } from "../generated/prisma/client";
-import { AuthError, requireRole } from "../lib/auth/session";
+import { AuthError, requirePermission } from "../lib/auth/session";
 import { prisma } from "../lib/prisma";
 import {
   advanceReceiptStepSchema,
@@ -125,7 +124,7 @@ export async function createRawMaterialReceiptAction(
   formData: FormData
 ): Promise<ReceiptActionResult<CreateReceiptResultData>> {
   try {
-    const sessionUser = await requireRole([Role.LOGISTICA]);
+    const sessionUser = await requirePermission(["MP_REGISTRAR"]);
 
     const parsed = createRawMaterialReceiptSchema.safeParse({
       itemId: getFormString(formData, "itemId"),
@@ -305,7 +304,7 @@ export async function advanceReceiptStepAction(
     }
 
     if (input.stepAction === "APPROVE_ACCOUNTING") {
-      const sessionUser = await requireRole([Role.CONTABILIDAD]);
+      const sessionUser = await requirePermission(["MP_APROBAR_COSTO"]);
 
       const approved = await prisma.$transaction(async (tx) => {
         const receiptRows = await tx.$queryRaw<unknown[]>`
@@ -472,8 +471,8 @@ export async function advanceReceiptStepAction(
       };
     }
 
-    // REJECT: únicamente Logística rechaza cargas físicas dañadas o no conformes en muelle/báscula
-    const sessionUser = await requireRole([Role.LOGISTICA]);
+    // REJECT: rechazo de cargas físicas dañadas o no conformes en muelle
+    const sessionUser = await requirePermission(["MP_RECHAZAR"]);
 
     const rejected = await prisma.$transaction(async (tx) => {
       const receiptRows = await tx.$queryRaw<unknown[]>`

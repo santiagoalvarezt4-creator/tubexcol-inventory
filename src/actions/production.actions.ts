@@ -8,10 +8,9 @@ import {
   MovementType,
   Prisma,
   ProductionOrderStatus,
-  Role,
   UnitType,
 } from "../generated/prisma/client";
-import { AuthError, requireRole } from "../lib/auth/session";
+import { AuthError, requirePermission } from "../lib/auth/session";
 import { prisma } from "../lib/prisma";
 import {
   completeProductionOrderSchema,
@@ -148,7 +147,7 @@ export async function createProductionOrderAction(
   rawInput: unknown
 ): Promise<ProductionActionResult<CreateOrderResultData>> {
   try {
-    const sessionUser = await requireRole([Role.PRODUCCION]);
+    const sessionUser = await requirePermission(["PROD_CREAR_OP"]);
 
     const parsed = createProductionOrderSchema.safeParse(rawInput);
     if (!parsed.success) {
@@ -293,7 +292,7 @@ export async function startProductionOrderAction(
   rawInput: unknown
 ): Promise<ProductionActionResult<StartOrderResultData>> {
   try {
-    const sessionUser = await requireRole([Role.PRODUCCION]);
+    const sessionUser = await requirePermission(["PROD_REPORTAR_TURNO"]);
 
     const parsed = startProductionOrderSchema.safeParse(rawInput);
     if (!parsed.success) {
@@ -447,7 +446,7 @@ export async function completeProductionOrderAction(
   rawInput: unknown
 ): Promise<ProductionActionResult<CompleteOrderResultData>> {
   try {
-    const sessionUser = await requireRole([Role.PRODUCCION]);
+    const sessionUser = await requirePermission(["PROD_REPORTAR_TURNO"]);
 
     const parsed = completeProductionOrderSchema.safeParse(rawInput);
     if (!parsed.success) {

@@ -1,8 +1,7 @@
 import { Suspense, type ReactElement } from "react";
 import { redirect } from "next/navigation";
 import { ReservationsPanel } from "@/components/reservations/reservations-panel";
-import { Role } from "@/generated/prisma/enums";
-import { canRoleAccessPath } from "@/lib/auth/roles";
+import { canSubjectAccessPath, subjectHasPermission } from "@/lib/auth/roles";
 import { getCurrentUser } from "@/lib/auth/session";
 import { getReservationsPageData } from "@/lib/queries/commercial.queries";
 
@@ -13,19 +12,15 @@ async function ReservationsPageContent(): Promise<ReactElement> {
     redirect("/login?expired=1");
   }
 
-  if (!canRoleAccessPath(user.role, "/dashboard/reservas")) {
+  if (!canSubjectAccessPath(user, "/dashboard/reservas")) {
     redirect("/dashboard");
   }
 
   const data = await getReservationsPageData();
 
-  const canCreateReservation =
-    user.role === Role.VENTAS || user.role === Role.BODEGUERO;
-
-  const canDispatchReservation = user.role === Role.BODEGUERO;
-
-  const canCancelReservation =
-    user.role === Role.VENTAS || user.role === Role.BODEGUERO;
+  const canCreateReservation = subjectHasPermission(user, "RESERVAS_GESTIONAR");
+  const canDispatchReservation = subjectHasPermission(user, "VENTAS_DESPACHAR");
+  const canCancelReservation = subjectHasPermission(user, "RESERVAS_GESTIONAR");
 
   return (
     <div className="mx-auto max-w-7xl">

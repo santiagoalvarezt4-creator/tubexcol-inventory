@@ -1,5 +1,6 @@
 import {
   ItemType,
+  MovementType,
   Prisma,
   ReservationStatus,
   Role,
@@ -7,7 +8,12 @@ import {
   ThirdPartyType,
   UnitType,
 } from "../../generated/prisma/client";
-import { canRoleViewSalePrices } from "../auth/roles";
+import {
+  canSubjectViewSalePrices,
+  type PermissionSubject,
+} from "../auth/roles";
+import { formatDecimalQuantity } from "../format";
+import { UNIT_TYPE_SHORT } from "../inventory/constants";
 import { prisma } from "../prisma";
 
 export interface CommercialClientOption {
@@ -259,6 +265,7 @@ export interface SaleOrderItemBaseRow {
   readonly quantitySold: string;
   readonly quantityReturned: string;
   readonly remainingReturnable: string;
+  readonly fulfillmentSplitLabel: string | null;
 }
 
 export interface SaleOrderItemWithPriceRow extends SaleOrderItemBaseRow {
@@ -362,74 +369,169 @@ function buildSalesSummary(statuses: readonly SaleOrderStatus[]): SalesSummary {
   };
 }
 
-export async function getSalesPageData(role: Role): Promise<SalesPageData> {
-  const canViewPrices = canRoleViewSalePrices(role);
+interface SaleLinkedProductionOrder {
+  readonly orderCode: string;
+  readonly itemId: string;
+  readonly targetQuantity: Prisma.Decimal;
+  readonly notes: string | null;
+}
 
-  const [clients, rawSellableItems, locations] = await Promise.all([
-    prisma.thirdParty.findMany({
-      where: { type: ThirdPartyType.CLIENTE },
-      select: {
-        id: true,
-        name: true,
-        documentNit: true,
-      },
-      orderBy: { name: "asc" },
-    }),
-    prisma.item.findMany({
-      where: {
-        active: true,
-        itemType: {
-          in: [
-            ItemType.PRODUCTO_TERMINADO,
-            ItemType.SEMI_ELABORADO,
-            ItemType.INSUMO_CONSUMIBLE,
-          ],
+function buildLineFulfillmentSplitLabel(params: {
+  readonly saleCode: string;
+  readonly saleStatus: SaleOrderStatus;
+  readonly itemId: string;
+  readonly unitType: UnitType;
+  readonly quantitySold: Prisma.Decimal;
+  readonly saleExitMovements: readonly {
+    readonly itemId: string;
+    readonly quantity: Prisma.Decimal;
+  }[];
+  readonly linkedProductionOrders: readonly SaleLinkedProductionOrder[];
+}): string | null {
+  const matchingOps = params.linkedProductionOrders.filter(
+    (op) =>
+      op.itemId === params.itemId &&
+      Boolean(op.notes && op.notes.includes(params.saleCode))
+  );
+
+  const unitLabel = UNIT_TYPE_SHORT[params.unitType].toLowerCase();
+
+  if (matchingOps.length > 0) {
+    let opTotal = new Prisma.Decimal("0.000");
+    for (const op of matchingOps) {
+      opTotal = opTotal.add(op.targetQuantity);
+    }
+    const rawWarehouse = params.quantitySold.sub(opTotal);
+    const warehouseQty =
+      rawWarehouse.comparedTo(0) > 0
+        ? rawWarehouse
+        : new Prisma.Decimal("0.000");
+
+    const opSegments = matchingOps
+      .map(
+        (op) =>
+          `${formatDecimalQuantity(op.targetQuantity.toFixed(3), params.unitType)} ${unitLabel} en ${op.orderCode}`
+      )
+      .join(" + ");
+
+    return `${formatDecimalQuantity(warehouseQty.toFixed(3), params.unitType)} ${unitLabel} de bodega · ${opSegments}`;
+  }
+
+  if (params.saleStatus === SaleOrderStatus.PENDIENTE_PRODUCCION) {
+    let takenFromWarehouse = new Prisma.Decimal("0.000");
+    for (const mov of params.saleExitMovements) {
+      if (mov.itemId === params.itemId) {
+        takenFromWarehouse = takenFromWarehouse.add(mov.quantity);
+      }
+    }
+    if (takenFromWarehouse.comparedTo(params.quantitySold) < 0) {
+      const pendingQty = params.quantitySold.sub(takenFromWarehouse);
+      return `${formatDecimalQuantity(takenFromWarehouse.toFixed(3), params.unitType)} ${unitLabel} de bodega · ${formatDecimalQuantity(pendingQty.toFixed(3), params.unitType)} ${unitLabel} pend. producción`;
+    }
+  }
+
+  return null;
+}
+
+function stripAutoBreakdownFromNotes(notes: string | null): string | null {
+  if (!notes) {
+    return null;
+  }
+  const cleanedParts = notes
+    .split("|")
+    .map((part) => part.trim())
+    .filter(
+      (part) =>
+        part.length > 0 && !/:\s*tomadas\s+[\d.,]+.*de bodega;/i.test(part)
+    );
+  return cleanedParts.length > 0 ? cleanedParts.join(" | ") : null;
+}
+
+export async function getSalesPageData(
+  subjectOrRole: PermissionSubject | Role
+): Promise<SalesPageData> {
+  const subject: PermissionSubject =
+    typeof subjectOrRole === "string" ? { role: subjectOrRole } : subjectOrRole;
+  const canViewPrices = canSubjectViewSalePrices(subject);
+
+  const [clients, rawSellableItems, locations, linkedProductionOrders] =
+    await Promise.all([
+      prisma.thirdParty.findMany({
+        where: { type: ThirdPartyType.CLIENTE },
+        select: {
+          id: true,
+          name: true,
+          documentNit: true,
         },
-      },
-      select: {
-        id: true,
-        sku: true,
-        name: true,
-        itemType: true,
-        unitType: true,
-        isCustomTube: true,
-        currentStock: true,
-        reservedStock: true,
-        outputRecipes: {
-          where: { active: true },
-          select: {
-            code: true,
-            outputQuantity: true,
-            ingredients: {
-              select: {
-                quantityRequired: true,
-                materialItem: {
-                  select: {
-                    sku: true,
-                    name: true,
-                    unitType: true,
-                    currentStock: true,
-                    reservedStock: true,
+        orderBy: { name: "asc" },
+      }),
+      prisma.item.findMany({
+        where: {
+          active: true,
+          itemType: {
+            in: [
+              ItemType.PRODUCTO_TERMINADO,
+              ItemType.SEMI_ELABORADO,
+              ItemType.INSUMO_CONSUMIBLE,
+            ],
+          },
+        },
+        select: {
+          id: true,
+          sku: true,
+          name: true,
+          itemType: true,
+          unitType: true,
+          isCustomTube: true,
+          currentStock: true,
+          reservedStock: true,
+          outputRecipes: {
+            where: { active: true },
+            select: {
+              code: true,
+              outputQuantity: true,
+              ingredients: {
+                select: {
+                  quantityRequired: true,
+                  materialItem: {
+                    select: {
+                      sku: true,
+                      name: true,
+                      unitType: true,
+                      currentStock: true,
+                      reservedStock: true,
+                    },
                   },
                 },
               },
             },
+            orderBy: { createdAt: "asc" },
+            take: 1,
           },
-          orderBy: { createdAt: "asc" },
-          take: 1,
         },
-      },
-      orderBy: [{ name: "asc" }],
-    }),
-    prisma.location.findMany({
-      select: {
-        id: true,
-        name: true,
-        description: true,
-      },
-      orderBy: { name: "asc" },
-    }),
-  ]);
+        orderBy: [{ name: "asc" }],
+      }),
+      prisma.location.findMany({
+        select: {
+          id: true,
+          name: true,
+          description: true,
+        },
+        orderBy: { name: "asc" },
+      }),
+      prisma.productionOrder.findMany({
+        where: {
+          notes: { contains: "VTA-" },
+        },
+        select: {
+          orderCode: true,
+          itemId: true,
+          targetQuantity: true,
+          notes: true,
+        },
+        orderBy: { createdAt: "asc" },
+      }),
+    ]);
 
   const sellableItems: CommercialItemOption[] = rawSellableItems.map((item) => {
     const available = item.currentStock.sub(item.reservedStock);
@@ -503,6 +605,10 @@ export async function getSalesPageData(role: Role): Promise<SalesPageData> {
           },
           orderBy: { item: { name: "asc" } },
         },
+        movements: {
+          where: { type: MovementType.VENTA_SALIDA },
+          select: { itemId: true, quantity: true },
+        },
       },
       orderBy: { createdAt: "desc" },
     });
@@ -533,6 +639,15 @@ export async function getSalesPageData(role: Role): Promise<SalesPageData> {
           quantitySold: line.quantitySold.toFixed(3),
           quantityReturned: line.quantityReturned.toFixed(3),
           remainingReturnable: remaining.toFixed(3),
+          fulfillmentSplitLabel: buildLineFulfillmentSplitLabel({
+            saleCode: order.saleCode,
+            saleStatus: order.status,
+            itemId: line.itemId,
+            unitType: line.item.unitType,
+            quantitySold: line.quantitySold,
+            saleExitMovements: order.movements,
+            linkedProductionOrders,
+          }),
           unitPriceCop: line.unitPrice.toFixed(2),
           lineTotalCop: lineTotal.toFixed(2),
         };
@@ -545,7 +660,7 @@ export async function getSalesPageData(role: Role): Promise<SalesPageData> {
         commitmentDateIso: order.commitmentDate
           ? order.commitmentDate.toISOString()
           : null,
-        notes: order.notes,
+        notes: stripAutoBreakdownFromNotes(order.notes),
         createdAtIso: order.createdAt.toISOString(),
         hasReturnableItems,
         client: order.client,
@@ -604,6 +719,10 @@ export async function getSalesPageData(role: Role): Promise<SalesPageData> {
         },
         orderBy: { item: { name: "asc" } },
       },
+      movements: {
+        where: { type: MovementType.VENTA_SALIDA },
+        select: { itemId: true, quantity: true },
+      },
     },
     orderBy: { createdAt: "desc" },
   });
@@ -631,6 +750,15 @@ export async function getSalesPageData(role: Role): Promise<SalesPageData> {
         quantitySold: line.quantitySold.toFixed(3),
         quantityReturned: line.quantityReturned.toFixed(3),
         remainingReturnable: remaining.toFixed(3),
+        fulfillmentSplitLabel: buildLineFulfillmentSplitLabel({
+          saleCode: order.saleCode,
+          saleStatus: order.status,
+          itemId: line.itemId,
+          unitType: line.item.unitType,
+          quantitySold: line.quantitySold,
+          saleExitMovements: order.movements,
+          linkedProductionOrders,
+        }),
       };
     });
 
@@ -641,7 +769,7 @@ export async function getSalesPageData(role: Role): Promise<SalesPageData> {
       commitmentDateIso: order.commitmentDate
         ? order.commitmentDate.toISOString()
         : null,
-      notes: order.notes,
+      notes: stripAutoBreakdownFromNotes(order.notes),
       createdAtIso: order.createdAt.toISOString(),
       hasReturnableItems,
       client: order.client,

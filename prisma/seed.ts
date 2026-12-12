@@ -1,6 +1,7 @@
 import "dotenv/config";
 import { hash } from "bcryptjs";
 import {
+  ContractStatus,
   ItemType,
   LotStatus,
   MovementType,
@@ -101,6 +102,11 @@ interface SeedMovement {
 
 const USERS: readonly SeedUser[] = [
   {
+    email: "soporte@tubexcol.com",
+    name: "Soporte Plataforma (Superadmin)",
+    role: Role.SUPERADMIN,
+  },
+  {
     email: "admin@tubexcol.com",
     name: "Carlos Andrés Mejía (Gerencia)",
     role: Role.ADMIN,
@@ -119,6 +125,11 @@ const USERS: readonly SeedUser[] = [
     email: "produccion@tubexcol.com",
     name: "Héctor Fabio Quintero (Jefe de Extrusión)",
     role: Role.PRODUCCION,
+  },
+  {
+    email: "operario@tubexcol.com",
+    name: "Miguel Ángel Castaño (Operario de Máquina)",
+    role: Role.OPERARIO_MAQUINA,
   },
   {
     email: "bodega@tubexcol.com",
@@ -550,6 +561,7 @@ const MACHINES: readonly SeedMachine[] = [
 ];
 
 const RECIPES: readonly SeedRecipe[] = [
+  // 1. Tubería Sanitaria y Aguas Lluvias (3", 4", 2" y especial 4" x 4.5m)
   {
     code: "REC-SAN3-V1",
     name: 'Fórmula 100% Resina Virgen — Tubo Sanitario 3" x 6m',
@@ -577,6 +589,169 @@ const RECIPES: readonly SeedRecipe[] = [
       { materialSku: "MP-CAR-CAL", quantityRequired: "0.700" },
       { materialSku: "MP-EST-CAZN", quantityRequired: "0.140" },
       { materialSku: "MP-CER-PAR", quantityRequired: "0.060" },
+    ],
+  },
+  {
+    code: "REC-SAN4-SC1",
+    name: 'Fórmula Estándar con Scrap — Tubo Sanitario 4" x 6m',
+    outputItemSku: "TUB-SAN-4-6M",
+    outputQuantity: "1.000",
+    notes:
+      "Fórmula sanitaria NTC 1087 de 4 pulgadas con incorporación controlada de Scrap PVC molido.",
+    ingredients: [
+      { materialSku: "MP-RES-K67", quantityRequired: "4.200" },
+      { materialSku: "SCR-PVC-MOL", quantityRequired: "0.750" },
+      { materialSku: "MP-CAR-CAL", quantityRequired: "1.100" },
+      { materialSku: "MP-EST-CAZN", quantityRequired: "0.180" },
+      { materialSku: "MP-CER-PAR", quantityRequired: "0.090" },
+    ],
+  },
+  {
+    code: "REC-SAN2-SC1",
+    name: 'Fórmula Estándar con Scrap — Tubo Sanitario 2" x 6m',
+    outputItemSku: "TUB-SAN-2-6M",
+    outputQuantity: "1.000",
+    notes:
+      "Fórmula sanitaria NTC 1087 de 2 pulgadas para bajantes y desagües livianos.",
+    ingredients: [
+      { materialSku: "MP-RES-K67", quantityRequired: "1.650" },
+      { materialSku: "SCR-PVC-MOL", quantityRequired: "0.300" },
+      { materialSku: "MP-CAR-CAL", quantityRequired: "0.450" },
+      { materialSku: "MP-EST-CAZN", quantityRequired: "0.080" },
+      { materialSku: "MP-CER-PAR", quantityRequired: "0.040" },
+    ],
+  },
+  {
+    code: "REC-ESP4-V1",
+    name: 'Fórmula Virgen a Medida — Tubo Sanitario Especial 4" x 4.5m',
+    outputItemSku: "TUB-ESP-4-45M",
+    outputQuantity: "1.000",
+    notes:
+      "Formulación proporcional para corte especial de 4.5 metros bajo pedido de cliente.",
+    ingredients: [
+      { materialSku: "MP-RES-K67", quantityRequired: "3.750" },
+      { materialSku: "MP-CAR-CAL", quantityRequired: "0.850" },
+      { materialSku: "MP-EST-CAZN", quantityRequired: "0.140" },
+      { materialSku: "MP-CER-PAR", quantityRequired: "0.060" },
+    ],
+  },
+  // 2. PVC Presión (1/2" RDE 9 y 2" RDE 21)
+  {
+    code: "REC-PRE12-V1",
+    name: 'Fórmula Alta Presión 100% Virgen — Tubo Presión RDE 9 1/2" x 6m',
+    outputItemSku: "TUB-PRE-12-6M",
+    outputQuantity: "1.000",
+    notes:
+      "Fórmula NTC 382 apta para agua potable (500 PSI), 100% resina virgen K-67 libre de plomo.",
+    ingredients: [
+      { materialSku: "MP-RES-K67", quantityRequired: "1.120" },
+      { materialSku: "MP-CAR-CAL", quantityRequired: "0.150" },
+      { materialSku: "MP-EST-CAZN", quantityRequired: "0.050" },
+      { materialSku: "MP-CER-PAR", quantityRequired: "0.030" },
+    ],
+  },
+  {
+    code: "REC-PRE2-V1",
+    name: 'Fórmula Presión Hidráulica 100% Virgen — Tubo Presión RDE 21 2" x 6m',
+    outputItemSku: "TUB-PRE-2-6M",
+    outputQuantity: "1.000",
+    notes:
+      "Fórmula NTC 382 para conducción hidráulica a 200 PSI con estabilizante Ca-Zn.",
+    ingredients: [
+      { materialSku: "MP-RES-K67", quantityRequired: "3.250" },
+      { materialSku: "MP-CAR-CAL", quantityRequired: "0.550" },
+      { materialSku: "MP-EST-CAZN", quantityRequired: "0.130" },
+      { materialSku: "MP-CER-PAR", quantityRequired: "0.070" },
+    ],
+  },
+  // 3. Tubería PVC Conduit
+  {
+    code: "REC-CON12-SC1",
+    name: 'Fórmula Conduit RETIE — Tubería Conduit Pesada 1/2" (por m lineal)',
+    outputItemSku: "TUB-CON-12-ML",
+    outputQuantity: "1.000",
+    notes:
+      "Formulación por metro lineal bajo norma NTC 979 con incorporación de Scrap limpio.",
+    ingredients: [
+      { materialSku: "MP-RES-K67", quantityRequired: "0.175" },
+      { materialSku: "SCR-PVC-MOL", quantityRequired: "0.035" },
+      { materialSku: "MP-CAR-CAL", quantityRequired: "0.045" },
+      { materialSku: "MP-EST-CAZN", quantityRequired: "0.010" },
+      { materialSku: "MP-CER-PAR", quantityRequired: "0.005" },
+    ],
+  },
+  // 4. Tubería Ventilación
+  {
+    code: "REC-VEN2-SC1",
+    name: 'Fórmula Liviana con Scrap — Tubo Ventilación 2" x 6m',
+    outputItemSku: "TUB-VEN-2-6M",
+    outputQuantity: "1.000",
+    notes:
+      "Formulación optimizada para ductos de ventilación sanitaria con 17% de Scrap PVC molido.",
+    ingredients: [
+      { materialSku: "MP-RES-K67", quantityRequired: "1.250" },
+      { materialSku: "SCR-PVC-MOL", quantityRequired: "0.350" },
+      { materialSku: "MP-CAR-CAL", quantityRequired: "0.380" },
+      { materialSku: "MP-EST-CAZN", quantityRequired: "0.060" },
+      { materialSku: "MP-CER-PAR", quantityRequired: "0.030" },
+    ],
+  },
+  // 5. Tubería Coextruida
+  {
+    code: "REC-COE4-SC1",
+    name: 'Fórmula Tricapa Núcleo Reciclado — Tubo Coextruido 4" x 6m',
+    outputItemSku: "TUB-COE-4-6M",
+    outputQuantity: "1.000",
+    notes:
+      "Coextrusión tricapa: capas externa/interna en resina virgen K-67 y núcleo estructural con Scrap PVC.",
+    ingredients: [
+      { materialSku: "MP-RES-K67", quantityRequired: "3.400" },
+      { materialSku: "SCR-PVC-MOL", quantityRequired: "1.100" },
+      { materialSku: "MP-CAR-CAL", quantityRequired: "0.950" },
+      { materialSku: "MP-EST-CAZN", quantityRequired: "0.160" },
+      { materialSku: "MP-CER-PAR", quantityRequired: "0.090" },
+    ],
+  },
+  // 6. Tubería Conduit SCH 40
+  {
+    code: "REC-SCH40-1-V1",
+    name: 'Fórmula Pared Gruesa Industrial — Tubo Conduit SCH 40 1" x 6m',
+    outputItemSku: "TUB-SCH40-1-6M",
+    outputQuantity: "1.000",
+    notes:
+      "Fórmula de alta resistencia al impacto mecánico para canalización eléctrica subterránea SCH 40.",
+    ingredients: [
+      { materialSku: "MP-RES-K67", quantityRequired: "2.150" },
+      { materialSku: "MP-CAR-CAL", quantityRequired: "0.320" },
+      { materialSku: "MP-EST-CAZN", quantityRequired: "0.090" },
+      { materialSku: "MP-CER-PAR", quantityRequired: "0.040" },
+    ],
+  },
+  // Accesorios moldeados PVC (para cobertura completa de productos terminados)
+  {
+    code: "REC-ACC-COD4",
+    name: 'Fórmula Inyección Sanitaria — Codo PVC 90° x 4"',
+    outputItemSku: "ACC-COD-4-90",
+    outputQuantity: "1.000",
+    notes: "Compuesto de inyección PVC rígido NTC 1341 por pieza terminada.",
+    ingredients: [
+      { materialSku: "MP-RES-K67", quantityRequired: "0.420" },
+      { materialSku: "MP-CAR-CAL", quantityRequired: "0.080" },
+      { materialSku: "MP-EST-CAZN", quantityRequired: "0.018" },
+      { materialSku: "MP-CER-PAR", quantityRequired: "0.008" },
+    ],
+  },
+  {
+    code: "REC-ACC-TEE2",
+    name: 'Fórmula Inyección Presión — Tee PVC Lisa 2"',
+    outputItemSku: "ACC-TEE-2-PRE",
+    outputQuantity: "1.000",
+    notes: "Compuesto de inyección PVC alta presión NTC 1339 por pieza.",
+    ingredients: [
+      { materialSku: "MP-RES-K67", quantityRequired: "0.310" },
+      { materialSku: "MP-CAR-CAL", quantityRequired: "0.040" },
+      { materialSku: "MP-EST-CAZN", quantityRequired: "0.014" },
+      { materialSku: "MP-CER-PAR", quantityRequired: "0.006" },
     ],
   },
 ];
@@ -806,7 +981,7 @@ function computeStockTransition(
 async function seed(): Promise<void> {
   const passwordHash = await hash(SEED_PASSWORD_PLAINTEXT, BCRYPT_SALT_ROUNDS);
 
-  // 1. Usuarios (6 roles operativos)
+  // 1. Usuarios (8 roles: Superadmin, Gerencia y 6 roles operativos de planta)
   const userIdsByEmail = new Map<string, string>();
   for (const user of USERS) {
     const record = await prisma.user.upsert({
@@ -815,6 +990,8 @@ async function seed(): Promise<void> {
         name: user.name,
         role: user.role,
         active: true,
+        isApproved: true,
+        customPermissions: Prisma.DbNull,
         passwordHash,
       },
       create: {
@@ -822,12 +999,39 @@ async function seed(): Promise<void> {
         name: user.name,
         role: user.role,
         active: true,
+        isApproved: true,
+        customPermissions: Prisma.DbNull,
         passwordHash,
       },
       select: { id: true, email: true },
     });
     userIdsByEmail.set(record.email, record.id);
   }
+
+  // 1b. Contrato / Licencia del sistema (inicializado en ACTIVO)
+  const superadminId = requireMapValue(
+    userIdsByEmail,
+    "soporte@tubexcol.com",
+    "Usuario Superadmin"
+  );
+  await prisma.systemContract.upsert({
+    where: { code: "MAIN" },
+    update: {
+      status: ContractStatus.ACTIVO,
+      expiresAt: new Date("2027-12-31T23:59:59-05:00"),
+      message:
+        "Licencia corporativa Tubexcol S.A.S. activa con soporte técnico habilitado.",
+      updatedById: superadminId,
+    },
+    create: {
+      code: "MAIN",
+      status: ContractStatus.ACTIVO,
+      expiresAt: new Date("2027-12-31T23:59:59-05:00"),
+      message:
+        "Licencia corporativa Tubexcol S.A.S. activa con soporte técnico habilitado.",
+      updatedById: superadminId,
+    },
+  });
 
   // 2. Categorías (6 líneas Tubexcol + Accesorios/Soldaduras + Materias Primas)
   const categoryIdsBySlug = new Map<string, string>();

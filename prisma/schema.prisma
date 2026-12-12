@@ -20,12 +20,20 @@ datasource db {
 // -----------------------------------------------------------------------------
 
 enum Role {
+  SUPERADMIN
   ADMIN
   LOGISTICA
   CONTABILIDAD
   PRODUCCION
+  OPERARIO_MAQUINA
   BODEGUERO
   VENTAS
+}
+
+enum ContractStatus {
+  ACTIVO
+  AVISO_RENOVACION
+  SUSPENDIDO
 }
 
 enum ThirdPartyType {
@@ -105,14 +113,16 @@ enum MovementType {
 // -----------------------------------------------------------------------------
 
 model User {
-  id           String   @id @default(uuid(7)) @db.Uuid
-  name         String   @db.VarChar(120)
-  email        String   @unique @db.VarChar(254)
-  passwordHash String   @map("password_hash")
-  role         Role     @default(VENTAS)
-  active       Boolean  @default(true)
-  createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
-  updatedAt    DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+  id                String   @id @default(uuid(7)) @db.Uuid
+  name              String   @db.VarChar(120)
+  email             String   @unique @db.VarChar(254)
+  passwordHash      String   @map("password_hash")
+  role              Role     @default(VENTAS)
+  active            Boolean  @default(true)
+  isApproved        Boolean  @default(true) @map("is_approved")
+  customPermissions Json?    @map("custom_permissions")
+  createdAt         DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt         DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
 
   receivedReceipts         RawMaterialReceipt[] @relation("ReceiptReceivedBy")
   validatedReceipts        RawMaterialReceipt[] @relation("ReceiptValidatedBy")
@@ -120,9 +130,27 @@ model User {
   createdReservations      StockReservation[]   @relation("ReservationCreatedBy")
   createdSales             SaleOrder[]          @relation("SaleCreatedBy")
   movements                InventoryMovement[]
+  updatedContracts         SystemContract[]     @relation("ContractUpdatedBy")
 
   @@index([role, active])
+  @@index([isApproved])
   @@map("users")
+}
+
+model SystemContract {
+  id          String         @id @default(uuid(7)) @db.Uuid
+  code        String         @unique @default("MAIN") @db.VarChar(40)
+  status      ContractStatus @default(ACTIVO)
+  expiresAt   DateTime?      @map("expires_at") @db.Timestamptz(3)
+  message     String?
+  updatedById String?        @map("updated_by_id") @db.Uuid
+  createdAt   DateTime       @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt   DateTime       @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  updatedBy User? @relation("ContractUpdatedBy", fields: [updatedById], references: [id], onDelete: Restrict, onUpdate: Cascade)
+
+  @@index([updatedById])
+  @@map("system_contracts")
 }
 
 // -----------------------------------------------------------------------------

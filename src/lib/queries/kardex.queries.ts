@@ -7,7 +7,7 @@ import {
   ThirdPartyType,
   UnitType,
 } from "../../generated/prisma/client";
-import { canRoleViewCosts } from "../auth/roles";
+import { canSubjectViewCosts, type PermissionSubject } from "../auth/roles";
 import { prisma } from "../prisma";
 
 export interface KardexMovementBaseRow {
@@ -102,8 +102,12 @@ export type KardexPageData =
  * World Office solo se seleccionan en Prisma cuando `canRoleViewCosts(role)` es `true`
  * (`ADMIN` y `CONTABILIDAD`).
  */
-export async function getKardexPageData(role: Role): Promise<KardexPageData> {
-  const showCosts = canRoleViewCosts(role);
+export async function getKardexPageData(
+  subjectOrRole: PermissionSubject | Role
+): Promise<KardexPageData> {
+  const subject: PermissionSubject =
+    typeof subjectOrRole === "string" ? { role: subjectOrRole } : subjectOrRole;
+  const showCosts = canSubjectViewCosts(subject);
 
   const [rawItems, locations, totalRecords] = await Promise.all([
     prisma.item.findMany({

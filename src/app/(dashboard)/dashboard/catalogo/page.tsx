@@ -2,7 +2,7 @@ import { Suspense, type ReactElement } from "react";
 import { redirect } from "next/navigation";
 import { CatalogPanel } from "@/components/catalog/catalog-panel";
 import { Role } from "@/generated/prisma/enums";
-import { canRoleAccessPath } from "@/lib/auth/roles";
+import { canSubjectAccessPath, subjectHasPermission } from "@/lib/auth/roles";
 import { getCurrentUser } from "@/lib/auth/session";
 import { getCatalogPageData } from "@/lib/queries/admin.queries";
 
@@ -13,21 +13,31 @@ async function CatalogPageContent(): Promise<ReactElement> {
     redirect("/login?expired=1");
   }
 
-  if (!canRoleAccessPath(user.role, "/dashboard/catalogo")) {
+  if (!canSubjectAccessPath(user, "/dashboard/catalogo")) {
     redirect("/dashboard");
   }
 
   const data = await getCatalogPageData();
 
+  const hasCatalogPerm = subjectHasPermission(user, "CATALOGO_GESTIONAR");
+  const isAdminOrSuper =
+    user.role === Role.ADMIN || user.role === Role.SUPERADMIN;
+
   const canManageThirdParties =
-    user.role === Role.ADMIN ||
-    user.role === Role.LOGISTICA ||
-    user.role === Role.VENTAS;
+    hasCatalogPerm &&
+    (isAdminOrSuper ||
+      user.role === Role.LOGISTICA ||
+      user.role === Role.VENTAS ||
+      user.hasCustomPermissions);
 
   const canManageMachines =
-    user.role === Role.ADMIN || user.role === Role.PRODUCCION;
+    hasCatalogPerm &&
+    (isAdminOrSuper ||
+      user.role === Role.PRODUCCION ||
+      user.hasCustomPermissions);
 
-  const canManageAdminCatalogs = user.role === Role.ADMIN;
+  const canManageAdminCatalogs =
+    hasCatalogPerm && (isAdminOrSuper || user.hasCustomPermissions);
 
   const defaultTab =
     user.role === Role.PRODUCCION ? "MACHINES" : "THIRD_PARTIES";
@@ -37,7 +47,7 @@ async function CatalogPageContent(): Promise<ReactElement> {
       <CatalogPanel
         data={data}
         canManageThirdParties={canManageThirdParties}
-        allowInternalProduction={user.role === Role.ADMIN}
+        allowInternalProduction={isAdminOrSuper}
         canManageMachines={canManageMachines}
         canManageAdminCatalogs={canManageAdminCatalogs}
         defaultTab={defaultTab}

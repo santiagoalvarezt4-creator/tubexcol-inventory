@@ -7,12 +7,11 @@ import {
   MovementType,
   Prisma,
   ReservationStatus,
-  Role,
   SaleOrderStatus,
   ThirdPartyType,
   UnitType,
 } from "../generated/prisma/client";
-import { AuthError, requireRole } from "../lib/auth/session";
+import { AuthError, requirePermission } from "../lib/auth/session";
 import { prisma } from "../lib/prisma";
 import {
   createReservationSchema,
@@ -176,7 +175,7 @@ export async function createReservationAction(
   rawInput: unknown
 ): Promise<CommercialActionResult<CreateReservationResultData>> {
   try {
-    const sessionUser = await requireRole([Role.VENTAS, Role.BODEGUERO]);
+    const sessionUser = await requirePermission(["RESERVAS_GESTIONAR"]);
 
     const parsed = createReservationSchema.safeParse(rawInput);
     if (!parsed.success) {
@@ -349,8 +348,8 @@ export async function manageReservationAction(
     // VENTAS y BODEGUERO gestionan reservas; la salida física de despacho la ejecuta BODEGUERO (o VENTAS/BODEGUERO en gestión)
     const sessionUser =
       input.action === "DESPACHAR"
-        ? await requireRole([Role.BODEGUERO])
-        : await requireRole([Role.VENTAS, Role.BODEGUERO]);
+        ? await requirePermission(["VENTAS_DESPACHAR"])
+        : await requirePermission(["RESERVAS_GESTIONAR", "VENTAS_DESPACHAR"]);
 
     const result = await prisma.$transaction(async (tx) => {
       const reservationRows = await tx.$queryRaw<unknown[]>`

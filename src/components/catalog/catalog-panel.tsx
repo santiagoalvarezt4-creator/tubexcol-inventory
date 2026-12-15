@@ -19,6 +19,7 @@ import {
   CreateMachineDialog,
   CreateThirdPartyDialog,
 } from "@/components/catalog/catalog-dialogs";
+import { ImportWoCatalogDialog } from "@/components/catalog/import-wo-catalog-dialog";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
@@ -60,6 +61,7 @@ export interface CatalogPanelProps {
   readonly allowInternalProduction: boolean;
   readonly canManageMachines: boolean;
   readonly canManageAdminCatalogs: boolean;
+  readonly canImportWorldOfficeCatalog?: boolean;
   readonly defaultTab?: CatalogTabKey;
 }
 
@@ -105,6 +107,7 @@ export function CatalogPanel({
   allowInternalProduction,
   canManageMachines,
   canManageAdminCatalogs,
+  canImportWorldOfficeCatalog = false,
   defaultTab = "THIRD_PARTIES",
 }: CatalogPanelProps): ReactElement {
   const router = useRouter();
@@ -227,14 +230,18 @@ export function CatalogPanel({
 
   return (
     <div className="space-y-6">
-      <header className="border-b border-slate-200 pb-5">
-        <h1 className="text-2xl font-semibold tracking-tight text-slate-900">
-          Catálogo Operativo y Maestros de Planta
-        </h1>
-        <p className="mt-1 text-sm text-slate-600">
-          Administra clientes, proveedores, máquinas extrusoras, bodegas y
-          líneas de tubería PVC de Tubexcol.
-        </p>
+      <header className="flex flex-col justify-between gap-3 border-b border-slate-200 pb-5 sm:flex-row sm:items-center">
+        <div>
+          <h1 className="text-2xl font-semibold tracking-tight text-slate-900">
+            Catálogo Operativo y Maestros de Planta
+          </h1>
+          <p className="mt-1 text-sm text-slate-600">
+            Administra clientes, proveedores, máquinas extrusoras, bodegas y
+            líneas de tubería PVC de Tubexcol.
+          </p>
+        </div>
+
+        {canImportWorldOfficeCatalog ? <ImportWoCatalogDialog /> : null}
       </header>
 
       <Card className="rounded-md border border-slate-200 bg-white py-0 shadow-none ring-0">

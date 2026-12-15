@@ -8,7 +8,15 @@ import {
   Role,
   ThirdPartyType,
 } from "../generated/prisma/client";
-import { AuthError, requirePermission } from "../lib/auth/session";
+import {
+  AuthError,
+  canUserViewCosts,
+  requirePermission,
+} from "../lib/auth/session";
+import {
+  upsertWorldOfficeCatalogBatch,
+  type CatalogBatchUpsertSummary,
+} from "../lib/integrations/world-office-catalog";
 import { prisma } from "../lib/prisma";
 import {
   createCategorySchema,
@@ -17,6 +25,7 @@ import {
   createThirdPartySchema,
   toggleMachineStatusSchema,
 } from "../validations/admin.schema";
+import { importCatalogActionPayloadSchema } from "../validations/catalog-import.schema";
 
 export interface AdminFieldErrors {
   readonly [field: string]: readonly string[] | undefined;
@@ -45,6 +54,13 @@ const MACHINE_MANAGER_ROLES: readonly Role[] = [
   Role.SUPERADMIN,
   Role.ADMIN,
   Role.PRODUCCION,
+];
+
+const CATALOG_IMPORT_ROLES: readonly Role[] = [
+  Role.SUPERADMIN,
+  Role.ADMIN,
+  Role.CONTABILIDAD,
+  Role.BODEGUERO,
 ];
 
 const lockedMachineRowSchema = z.object({
@@ -418,6 +434,70 @@ export async function toggleMachineStatusAction(rawInput: unknown): Promise<
     return {
       ok: false,
       error: "No fue posible cambiar el estado de la máquina.",
+    };
+  }
+}
+
+export async function importWorldOfficeCatalogAction(
+  rawInput: unknown
+): Promise<AdminActionResult<CatalogBatchUpsertSummary>> {
+  try {
+    const sessionUser = await requirePermission([
+      "CATALOGO_GESTIONAR",
+      "KARDEX_EXPORTAR_WO",
+      "INV_CREAR_ITEM",
+    ]);
+
+    if (
+      !CATALOG_IMPORT_ROLES.includes(sessionUser.role) &&
+      !sessionUser.hasCustomPermissions
+    ) {
+      throw new AuthError(
+        "FORBIDDEN",
+        "Solo Gerencia, Superadmin, Contabilidad o Almacén pueden importar catálogos de World Office."
+      );
+    }
+
+    const parsed = importCatalogActionPayloadSchema.safeParse(rawInput);
+    if (!parsed.success) {
+      const firstIssue = parsed.error.issues[0];
+      return {
+        ok: false,
+        error:
+          firstIssue?.message ??
+          "El archivo contiene registros inválidos. Revisa el formato y vuelve a intentar.",
+        fieldErrors: z.flattenError(parsed.error).fieldErrors,
+      };
+    }
+
+    const payload = parsed.data;
+    const allowCostUpdate = canUserViewCosts(sessionUser);
+
+    const summary = await upsertWorldOfficeCatalogBatch(
+      payload.kind === "ITEMS"
+        ? { items: payload.items }
+        : { thirdParties: payload.thirdParties },
+      { allowCostUpdate }
+    );
+
+    revalidateCatalogDependents();
+    revalidatePath("/dashboard/recetas");
+
+    const entityLabel = payload.kind === "ITEMS" ? "ítems" : "terceros";
+    return {
+      ok: true,
+      message: `Homologación de ${entityLabel} completada: ${summary.created} creados, ${summary.updated} actualizados, ${summary.skipped} sin cambios.`,
+      data: summary,
+    };
+  } catch (error: unknown) {
+    if (error instanceof AuthError || error instanceof CatalogDomainError) {
+      return { ok: false, error: error.message };
+    }
+
+    console.error("Error en importWorldOfficeCatalogAction:", error);
+    return {
+      ok: false,
+      error: "No fue posible completar la importación del catálogo.",
     };
   }
 }

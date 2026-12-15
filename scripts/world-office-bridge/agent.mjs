@@ -4,10 +4,13 @@
  * Base de datos por defecto: `TUBEXCOL S. A. S.` en `DESKTOP-I6IL211\WORLDOF`.
  * Node.js 20+ puro (sin dependencias externas obligatorias).
  *
- * Consulta periódicamente `/api/integrations/world-office/pending`, normaliza
- * documentos, prefijos, bodega `Principal`, lotes y NIT/CC sin guiones, inserta
- * los comprobantes en la tabla puente de SQL Server / ODBC y reporta el resultado
- * a `/api/integrations/world-office/ack`.
+ * 1) Consulta periódicamente `/api/integrations/world-office/pending`, normaliza
+ *    documentos, prefijos, bodega `Principal`, lotes y NIT/CC sin guiones, inserta
+ *    los comprobantes en la tabla puente de SQL Server / ODBC y reporta el resultado
+ *    a `/api/integrations/world-office/ack`.
+ * 2) Opcionalmente (`WO_SYNC_CATALOG=true`), lee los maestros activos de ítems y
+ *    terceros desde `TUBEXCOL S. A. S.` y los homologa hacia
+ *    `/api/integrations/world-office/catalog-sync` en lotes seguros <= 256 KB.
  */
 
 import { execFile } from "node:child_process";
@@ -60,6 +63,45 @@ const SQL_INSTANCE = readEnv(
 ).replace(/\\\\/g, "\\");
 const SQL_DATABASE = readEnv("WO_SQL_DATABASE", "TUBEXCOL S. A. S.");
 
+const DEFAULT_ITEMS_CATALOG_SQL = `
+SELECT
+  LTRIM(RTRIM(CAST(CodigoProducto AS NVARCHAR(50)))) AS sku,
+  LTRIM(RTRIM(CAST(Descripcion AS NVARCHAR(200)))) AS name,
+  CASE
+    WHEN UPPER(ISNULL(CAST(Grupo AS NVARCHAR(60)), '')) LIKE '%SCRAP%' THEN 'SCRAP_MOLIDO'
+    WHEN UPPER(ISNULL(CAST(Grupo AS NVARCHAR(60)), '')) LIKE '%MATERIA%'
+      OR UPPER(ISNULL(CAST(Grupo AS NVARCHAR(60)), '')) LIKE '%RESINA%' THEN 'MATERIA_PRIMA'
+    ELSE 'PRODUCTO_TERMINADO'
+  END AS itemType,
+  LTRIM(RTRIM(ISNULL(CAST(Unidad_de_Medida AS NVARCHAR(20)), 'UND'))) AS unit,
+  CAST(ISNULL(Stock_Minimo, 0) AS DECIMAL(12, 3)) AS minStock,
+  CAST(ISNULL(Costo_Promedio, 0) AS DECIMAL(12, 2)) AS averageCost,
+  CAST(ISNULL(Precio1, 0) AS DECIMAL(12, 2)) AS salePrice,
+  CAST(CASE WHEN ISNULL(Activo, 1) = 1 THEN 1 ELSE 0 END AS BIT) AS active
+FROM dbo.Inventario
+WHERE ISNULL(Activo, 1) = 1
+  AND LTRIM(RTRIM(ISNULL(CAST(CodigoProducto AS NVARCHAR(50)), ''))) <> ''
+`.trim();
+
+const DEFAULT_THIRD_PARTIES_CATALOG_SQL = `
+SELECT
+  LTRIM(RTRIM(CAST(Identificacion AS NVARCHAR(30)))) AS taxId,
+  LTRIM(RTRIM(CAST(Nombre AS NVARCHAR(200)))) AS name,
+  CASE
+    WHEN ISNULL(Cliente, 0) = 1 AND ISNULL(Proveedor, 0) = 1 THEN 'AMBOS'
+    WHEN ISNULL(Proveedor, 0) = 1 THEN 'PROVEEDOR'
+    ELSE 'CLIENTE'
+  END AS partyType,
+  LTRIM(RTRIM(ISNULL(CAST(Email AS NVARCHAR(254)), ''))) AS email,
+  LTRIM(RTRIM(ISNULL(CAST(Telefono AS NVARCHAR(30)), ''))) AS phone,
+  LTRIM(RTRIM(ISNULL(CAST(Ciudad AS NVARCHAR(80)), ''))) AS city,
+  LTRIM(RTRIM(ISNULL(CAST(Direccion AS NVARCHAR(180)), ''))) AS address,
+  CAST(CASE WHEN ISNULL(Activo, 1) = 1 THEN 1 ELSE 0 END AS BIT) AS active
+FROM dbo.Terceros
+WHERE ISNULL(Activo, 1) = 1
+  AND LTRIM(RTRIM(ISNULL(CAST(Identificacion AS NVARCHAR(30)), ''))) <> ''
+`.trim();
+
 const CONFIG = {
   apiUrl: readEnv("TUBEXCOL_API_URL", "http://localhost:3000").replace(
     /\/+$/,
@@ -94,8 +136,27 @@ const CONFIG = {
     VENTA: readEnv("WO_PREFIX_VENTA", "FV"),
     DEVOLUCION: readEnv("WO_PREFIX_DEVOLUCION", "DC"),
   },
+  syncCatalog: readEnv("WO_SYNC_CATALOG", "false").toLowerCase() === "true",
+  catalogSyncIntervalMs: Math.max(
+    60000,
+    Number.parseInt(readEnv("WO_CATALOG_SYNC_INTERVAL_MS", "1800000"), 10) ||
+      1800000
+  ),
+  catalogBatchSize: Math.max(
+    1,
+    Math.min(
+      500,
+      Number.parseInt(readEnv("WO_CATALOG_BATCH_SIZE", "200"), 10) || 200
+    )
+  ),
+  catalogItemsSql: readEnv("WO_CATALOG_ITEMS_SQL", DEFAULT_ITEMS_CATALOG_SQL),
+  catalogThirdPartiesSql: readEnv(
+    "WO_CATALOG_THIRD_PARTIES_SQL",
+    DEFAULT_THIRD_PARTIES_CATALOG_SQL
+  ),
 };
 
+const MAX_CATALOG_POST_BYTES = 240 * 1024;
 const SAFE_TABLE_PATTERN = /^[A-Za-z0-9_[\].]+$/;
 const SPANISH_MONTH_CODES = [
   "ENE",
@@ -296,6 +357,283 @@ try {
   );
 }
 
+async function queryCatalogRowsViaOdbcPowerShell(sqlSelect) {
+  const psScript = `
+$ErrorActionPreference = 'Stop'
+[Console]::OutputEncoding = [System.Text.Encoding]::UTF8
+$conn = New-Object System.Data.Odbc.OdbcConnection($env:WO_PS_CONN)
+$conn.Open()
+try {
+  $cmd = $conn.CreateCommand()
+  $cmd.CommandText = $env:WO_PS_SQL
+  $adapter = New-Object System.Data.Odbc.OdbcDataAdapter($cmd)
+  $table = New-Object System.Data.DataTable
+  [void]$adapter.Fill($table)
+  $rows = @()
+  foreach ($r in $table.Rows) {
+    $obj = [ordered]@{}
+    foreach ($col in $table.Columns) {
+      $val = $r[$col.ColumnName]
+      if ($val -is [System.DBNull]) {
+        $obj[$col.ColumnName] = $null
+      } else {
+        $obj[$col.ColumnName] = $val
+      }
+    }
+    $rows += [PSCustomObject]$obj
+  }
+  ConvertTo-Json -InputObject $rows -Compress -Depth 4
+} finally {
+  $conn.Close()
+}
+`;
+
+  const { stdout } = await execFileAsync(
+    "powershell.exe",
+    ["-NoProfile", "-NonInteractive", "-Command", psScript],
+    {
+      timeout: 30000,
+      maxBuffer: 10 * 1024 * 1024,
+      windowsHide: true,
+      env: {
+        ...process.env,
+        WO_PS_CONN: CONFIG.odbcConnectionString,
+        WO_PS_SQL: sqlSelect,
+      },
+    }
+  );
+
+  const trimmed = stdout.trim();
+  if (!trimmed) {
+    return [];
+  }
+  const parsed = JSON.parse(trimmed);
+  return Array.isArray(parsed) ? parsed : [parsed];
+}
+
+async function queryCatalogRowsViaSqlcmd(sqlSelect) {
+  const jsonQuery = `SET NOCOUNT ON; SELECT * FROM (${sqlSelect}) AS wo_rows FOR JSON PATH;`;
+  const args = [
+    "-S",
+    CONFIG.sqlInstance,
+    "-d",
+    CONFIG.sqlDatabase,
+    "-b",
+    "-h",
+    "-1",
+    "-y",
+    "0",
+    "-Q",
+    jsonQuery,
+  ];
+  if (CONFIG.sqlUser && CONFIG.sqlPassword) {
+    args.push("-U", CONFIG.sqlUser, "-P", CONFIG.sqlPassword);
+  } else {
+    args.push("-E");
+  }
+
+  const { stdout } = await execFileAsync("sqlcmd", args, {
+    timeout: 30000,
+    maxBuffer: 10 * 1024 * 1024,
+    windowsHide: true,
+  });
+
+  const joined = stdout
+    .split(/\r?\n/)
+    .map((line) => line.trim())
+    .filter((line) => line.length > 0)
+    .join("");
+  if (!joined) {
+    return [];
+  }
+  const parsed = JSON.parse(joined);
+  return Array.isArray(parsed) ? parsed : [];
+}
+
+async function readLocalCatalogRows(sqlSelect) {
+  if (CONFIG.executionMode === "ODBC_POWERSHELL") {
+    return queryCatalogRowsViaOdbcPowerShell(sqlSelect);
+  }
+  if (CONFIG.executionMode === "SQLCMD") {
+    return queryCatalogRowsViaSqlcmd(sqlSelect);
+  }
+  return [];
+}
+
+function sanitizeCatalogItemRow(raw) {
+  if (!raw || typeof raw !== "object") {
+    return null;
+  }
+  const sku = String(raw.sku ?? "")
+    .trim()
+    .toUpperCase();
+  const name = String(raw.name ?? "").trim();
+  if (!sku || name.length < 2) {
+    return null;
+  }
+
+  const out = {
+    sku,
+    name: name.slice(0, 200),
+    itemType: String(raw.itemType ?? "PRODUCTO_TERMINADO").trim(),
+    unit: String(raw.unit ?? "UND").trim(),
+    minStock: String(raw.minStock ?? "0"),
+    active: Boolean(raw.active ?? true),
+  };
+
+  if (raw.averageCost !== null && raw.averageCost !== undefined) {
+    out.averageCost = String(raw.averageCost);
+  }
+  if (raw.salePrice !== null && raw.salePrice !== undefined) {
+    out.salePrice = String(raw.salePrice);
+  }
+  return out;
+}
+
+function sanitizeCatalogThirdPartyRow(raw) {
+  if (!raw || typeof raw !== "object") {
+    return null;
+  }
+  const taxId = normalizeWorldOfficeThirdPartyId(String(raw.taxId ?? ""));
+  const name = String(raw.name ?? "").trim();
+  if (taxId.length < 4 || name.length < 2) {
+    return null;
+  }
+
+  const out = {
+    taxId: taxId.slice(0, 20),
+    name: name.slice(0, 200),
+    partyType: String(raw.partyType ?? "CLIENTE").trim(),
+    active: Boolean(raw.active ?? true),
+  };
+
+  const email = String(raw.email ?? "").trim();
+  const phone = String(raw.phone ?? "").trim();
+  const city = String(raw.city ?? "").trim();
+  const address = String(raw.address ?? "").trim();
+
+  if (email && email.includes("@")) {
+    out.email = email.slice(0, 254);
+  }
+  if (phone) {
+    out.phone = phone.slice(0, 30);
+  }
+  if (city) {
+    out.city = city.slice(0, 80);
+  }
+  if (address) {
+    out.address = address.slice(0, 180);
+  }
+  return out;
+}
+
+function splitRecordsByByteLimit(fieldKey, records) {
+  const batches = [];
+  let current = [];
+
+  for (const rec of records) {
+    const candidate = [...current, rec];
+    const serializedBytes = Buffer.byteLength(
+      JSON.stringify({ [fieldKey]: candidate }),
+      "utf8"
+    );
+    if (
+      current.length > 0 &&
+      (candidate.length > CONFIG.catalogBatchSize ||
+        serializedBytes > MAX_CATALOG_POST_BYTES)
+    ) {
+      batches.push(current);
+      current = [rec];
+    } else {
+      current = candidate;
+    }
+  }
+
+  if (current.length > 0) {
+    batches.push(current);
+  }
+  return batches;
+}
+
+async function postCatalogSyncBatch(payload) {
+  const response = await fetch(
+    `${CONFIG.apiUrl}/api/integrations/world-office/catalog-sync`,
+    {
+      method: "POST",
+      headers: {
+        "x-wo-sync-token": CONFIG.syncToken,
+        "Content-Type": "application/json",
+        Accept: "application/json",
+      },
+      body: JSON.stringify(payload),
+    }
+  );
+
+  if (!response.ok) {
+    throw new Error(
+      `HTTP ${response.status} enviando lote a /api/integrations/world-office/catalog-sync`
+    );
+  }
+
+  return response.json();
+}
+
+let isCatalogSyncing = false;
+
+async function runCatalogSyncCycle() {
+  if (!CONFIG.syncCatalog || isCatalogSyncing) {
+    return;
+  }
+  if (CONFIG.executionMode === "DRY_RUN") {
+    console.info(
+      `[DRY_RUN] WO_SYNC_CATALOG=true habilitado · Cambia WO_EXECUTION_MODE a ODBC_POWERSHELL o SQLCMD para leer maestros de ${CONFIG.sqlDatabase}.`
+    );
+    return;
+  }
+
+  isCatalogSyncing = true;
+  try {
+    const [rawItems, rawThirdParties] = await Promise.all([
+      readLocalCatalogRows(CONFIG.catalogItemsSql),
+      readLocalCatalogRows(CONFIG.catalogThirdPartiesSql),
+    ]);
+
+    const items = rawItems.map(sanitizeCatalogItemRow).filter(Boolean);
+    const thirdParties = rawThirdParties
+      .map(sanitizeCatalogThirdPartyRow)
+      .filter(Boolean);
+
+    let totalCreated = 0;
+    let totalUpdated = 0;
+    let totalSkipped = 0;
+
+    for (const batch of splitRecordsByByteLimit("items", items)) {
+      const res = await postCatalogSyncBatch({ items: batch });
+      totalCreated += res.summary?.created ?? 0;
+      totalUpdated += res.summary?.updated ?? 0;
+      totalSkipped += res.summary?.skipped ?? 0;
+    }
+
+    for (const batch of splitRecordsByByteLimit("thirdParties", thirdParties)) {
+      const res = await postCatalogSyncBatch({ thirdParties: batch });
+      totalCreated += res.summary?.created ?? 0;
+      totalUpdated += res.summary?.updated ?? 0;
+      totalSkipped += res.summary?.skipped ?? 0;
+    }
+
+    console.info(
+      `[CATALOGO] Sincronización completada (${items.length} ítems, ${thirdParties.length} terceros) -> creados=${totalCreated}, actualizados=${totalUpdated}, sin_cambios=${totalSkipped}`
+    );
+  } catch (error) {
+    console.error(
+      `[${new Date().toISOString()}] Error en sincronización de catálogo:`,
+      error instanceof Error ? error.message : error
+    );
+  } finally {
+    isCatalogSyncing = false;
+  }
+}
+
 async function fetchPendingRecords() {
   const response = await fetch(
     `${CONFIG.apiUrl}/api/integrations/world-office/pending`,
@@ -443,17 +781,28 @@ function main() {
   }
 
   console.info(
-    `Agente Puente World Office 9.0.3 iniciado · Instancia=${CONFIG.sqlInstance} · BD=${CONFIG.sqlDatabase} · Bodega=${CONFIG.defaultWarehouse} · Modo=${CONFIG.executionMode} · Intervalo=${CONFIG.pollIntervalMs}ms`
+    `Agente Puente World Office 9.0.3 iniciado · Instancia=${CONFIG.sqlInstance} · BD=${CONFIG.sqlDatabase} · Bodega=${CONFIG.defaultWarehouse} · Modo=${CONFIG.executionMode} · CatalogSync=${CONFIG.syncCatalog ? "ON" : "OFF"} · Intervalo=${CONFIG.pollIntervalMs}ms`
   );
 
   void runPollCycle();
-  const timer = setInterval(() => {
+  const pollTimer = setInterval(() => {
     void runPollCycle();
   }, CONFIG.pollIntervalMs);
 
+  let catalogTimer = null;
+  if (CONFIG.syncCatalog) {
+    void runCatalogSyncCycle();
+    catalogTimer = setInterval(() => {
+      void runCatalogSyncCycle();
+    }, CONFIG.catalogSyncIntervalMs);
+  }
+
   const shutdown = () => {
     console.info("Deteniendo Agente Puente World Office...");
-    clearInterval(timer);
+    clearInterval(pollTimer);
+    if (catalogTimer) {
+      clearInterval(catalogTimer);
+    }
     process.exit(0);
   };
 

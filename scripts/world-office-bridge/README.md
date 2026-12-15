@@ -88,6 +88,14 @@ WO_DOC_VENTA="Factura de Venta"
 WO_PREFIX_VENTA="FV"
 WO_DOC_DEVOLUCION="Devolución de Clientes"
 WO_PREFIX_DEVOLUCION="DC"
+
+# Sincronización opcional de maestros (Ítems y Terceros activos -> /api/integrations/world-office/catalog-sync)
+WO_SYNC_CATALOG="false"
+WO_CATALOG_SYNC_INTERVAL_MS="1800000"
+WO_CATALOG_BATCH_SIZE="200"
+# Opcional: sobrescribir consultas SQL si las vistas/columnas de tu versión de WO difieren
+# WO_CATALOG_ITEMS_SQL="SELECT ..."
+# WO_CATALOG_THIRD_PARTIES_SQL="SELECT ..."
 ```
 
 ---
@@ -116,7 +124,8 @@ WO_PREFIX_DEVOLUCION="DC"
 
 ---
 
-## 6. Monitoreo y exportación manual desde Tubexcol ERP
+## 6. Homologación de Catálogos (Maestros) y Exportación Manual
 
-- En **Movimientos Kardex → pestaña "Puente World Office"** (visible para `CONTABILIDAD`, `ADMIN` y `SUPERADMIN`) puedes revisar el estado de cada documento (`Pendiente`, `Sincronizado`, `Error`) y reintentar envíos fallidos.
-- En **Movimientos Kardex → "Plantilla World Office (.CSV)"** puedes descargar los movimientos filtrados con bodega `Principal`, documentos/prefijos `FC`/`AJI`/`FV`/`DC`, NIT normalizado y columna `Lote`.
+- **Sincronización automática por agente (`WO_SYNC_CATALOG="true"`):** el agente lee los ítems y terceros activos de `TUBEXCOL S. A. S.`, normaliza NIT/CC sin guiones y unidades (`Und.` → `UND`, `Kg.` → `KG`, `Mt.` → `MT`) y los envía en lotes seguros (≤ 256 KB, máx. 500 filas) a `POST /api/integrations/world-office/catalog-sync` sin afectar lotes ni historial del Kardex.
+- **Carga manual por `.CSV`:** en **Catálogo y Terceros → "Importar Catálogo WO (.CSV)"** (habilitado para `SUPERADMIN`, `ADMIN`, `CONTABILIDAD` y `BODEGUERO/ALMACEN`) puedes descargar la plantilla Excel, previsualizar registros normalizados y homologar ítems o terceros al instante.
+- **Monitoreo y plantilla contable:** en **Movimientos Kardex → pestaña "Puente World Office"** revisas envíos y reintentos; con **"Plantilla World Office (.CSV)"** descargas los movimientos filtrados con bodega `Principal`, prefijos `FC`/`AJI`/`FV`/`DC`, NIT limpio y columna `Lote`.

@@ -2,7 +2,11 @@ import { Suspense, type ReactElement } from "react";
 import { redirect } from "next/navigation";
 import { CatalogPanel } from "@/components/catalog/catalog-panel";
 import { Role } from "@/generated/prisma/enums";
-import { canSubjectAccessPath, subjectHasPermission } from "@/lib/auth/roles";
+import {
+  canSubjectAccessPath,
+  subjectHasAnyPermission,
+  subjectHasPermission,
+} from "@/lib/auth/roles";
 import { getCurrentUser } from "@/lib/auth/session";
 import { getCatalogPageData } from "@/lib/queries/admin.queries";
 
@@ -13,7 +17,24 @@ async function CatalogPageContent(): Promise<ReactElement> {
     redirect("/login?expired=1");
   }
 
-  if (!canSubjectAccessPath(user, "/dashboard/catalogo")) {
+  const canImportByRole =
+    user.role === Role.SUPERADMIN ||
+    user.role === Role.ADMIN ||
+    user.role === Role.CONTABILIDAD ||
+    user.role === Role.BODEGUERO;
+
+  const canImportWorldOfficeCatalog =
+    canImportByRole &&
+    subjectHasAnyPermission(user, [
+      "CATALOGO_GESTIONAR",
+      "KARDEX_EXPORTAR_WO",
+      "INV_CREAR_ITEM",
+    ]);
+
+  if (
+    !canSubjectAccessPath(user, "/dashboard/catalogo") &&
+    !canImportWorldOfficeCatalog
+  ) {
     redirect("/dashboard");
   }
 
@@ -50,6 +71,7 @@ async function CatalogPageContent(): Promise<ReactElement> {
         allowInternalProduction={isAdminOrSuper}
         canManageMachines={canManageMachines}
         canManageAdminCatalogs={canManageAdminCatalogs}
+        canImportWorldOfficeCatalog={canImportWorldOfficeCatalog}
         defaultTab={defaultTab}
       />
     </div>

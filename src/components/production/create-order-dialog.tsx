@@ -101,7 +101,11 @@ export function CreateOrderDialog({
 
   function handleOpenChange(nextOpen: boolean): void {
     setOpen(nextOpen);
-    if (!nextOpen) {
+    if (nextOpen) {
+      if (!activeMachines.some((m) => m.id === machineId)) {
+        setMachineId(firstFreeMachine?.id ?? "");
+      }
+    } else {
       resetForm();
     }
   }

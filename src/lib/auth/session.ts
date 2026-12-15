@@ -1,6 +1,6 @@
 import { cache } from "react";
 import { cookies } from "next/headers";
-import { ContractStatus, Role } from "../../generated/prisma/enums";
+import { ContractStatus } from "../../generated/prisma/enums";
 import { prisma } from "../prisma";
 import {
   canSubjectViewCosts,
@@ -92,17 +92,6 @@ export async function getSystemContractState(): Promise<SystemContractState> {
   return resolveSystemContractState();
 }
 
-/**
- * El contrato se mantiene solo como control administrativo e informativo de
- * soporte/nube. La planta ya adquirió su licencia y nunca se bloquean escrituras.
- */
-export async function assertWritableContract(
-  _user: AuthenticatedUser
-): Promise<void> {
-  void _user;
-  return;
-}
-
 const resolveCurrentUser = cache(
   async (): Promise<AuthenticatedUser | null> => {
     const cookieStore = await cookies();
@@ -154,13 +143,6 @@ export async function getCurrentUser(): Promise<AuthenticatedUser | null> {
   return resolveCurrentUser();
 }
 
-export function hasRole(
-  user: SessionPayload,
-  allowedRoles: readonly Role[]
-): boolean {
-  return user.role === Role.SUPERADMIN || allowedRoles.includes(user.role);
-}
-
 export function canUserViewCosts(user: AuthenticatedUser): boolean {
   return canSubjectViewCosts(user);
 }
@@ -169,40 +151,8 @@ export function canUserViewSalePrices(user: AuthenticatedUser): boolean {
   return canSubjectViewSalePrices(user);
 }
 
-export interface AuthGuardOptions {
-  readonly allowWhenSuspended?: boolean;
-}
-
-export async function requireRole(
-  allowedRoles: readonly Role[],
-  options?: AuthGuardOptions
-): Promise<AuthenticatedUser> {
-  const user = await getCurrentUser();
-
-  if (!user) {
-    throw new AuthError(
-      "UNAUTHENTICATED",
-      "Debes iniciar sesión para realizar esta operación."
-    );
-  }
-
-  if (user.role !== Role.SUPERADMIN && !allowedRoles.includes(user.role)) {
-    throw new AuthError(
-      "FORBIDDEN",
-      "No tienes permisos suficientes para realizar esta operación."
-    );
-  }
-
-  if (!options?.allowWhenSuspended) {
-    await assertWritableContract(user);
-  }
-
-  return user;
-}
-
 export async function requirePermission(
-  requiredAnyPermissions: readonly AppPermission[],
-  options?: AuthGuardOptions
+  requiredAnyPermissions: readonly AppPermission[]
 ): Promise<AuthenticatedUser> {
   const user = await getCurrentUser();
 
@@ -218,10 +168,6 @@ export async function requirePermission(
       "FORBIDDEN",
       "No tienes permisos asignados para ejecutar esta operación."
     );
-  }
-
-  if (!options?.allowWhenSuspended) {
-    await assertWritableContract(user);
   }
 
   return user;

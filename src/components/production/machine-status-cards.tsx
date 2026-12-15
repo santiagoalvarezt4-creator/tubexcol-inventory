@@ -41,7 +41,7 @@ export function MachineStatusCards({
   return (
     <section
       aria-label="Estado en vivo de máquinas extrusoras"
-      className="grid gap-4 lg:grid-cols-2"
+      className="grid gap-4 md:grid-cols-2 xl:grid-cols-3"
     >
       {machines.map((machine) => {
         const active = machine.activeOrder;
@@ -78,6 +78,14 @@ export function MachineStatusCards({
                 >
                   <span className="bg-primary size-1.5 rounded-full" />
                   Produciendo
+                </Badge>
+              ) : !machine.active ? (
+                <Badge
+                  variant="outline"
+                  className="border-slate-300 bg-slate-100 px-2.5 py-1 text-xs font-medium text-slate-600"
+                >
+                  <span className="size-1.5 rounded-full bg-slate-400" />
+                  Inactiva
                 </Badge>
               ) : (
                 <Badge
@@ -160,6 +168,16 @@ export function MachineStatusCards({
                     </span>
                   ) : null}
                 </div>
+              </div>
+            ) : !machine.active ? (
+              <div className="mt-4 rounded-md border border-dashed border-slate-200 bg-slate-50 px-4 py-5 text-center">
+                <p className="text-sm font-medium text-slate-600">
+                  Extrusora inactiva (mantenimiento / fuera de línea)
+                </p>
+                <p className="mt-0.5 text-xs text-slate-500">
+                  Actívala desde la pestaña Mantenimiento Máquinas para volver a
+                  programar órdenes.
+                </p>
               </div>
             ) : (
               <div className="mt-4 rounded-md border border-dashed border-slate-200 bg-slate-50 px-4 py-5 text-center">

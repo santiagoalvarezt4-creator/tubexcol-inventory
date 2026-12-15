@@ -18,6 +18,7 @@ export interface ProductionWorkspaceProps {
   readonly plantOpsData: PlantOpsData;
   readonly canCreateOrder: boolean;
   readonly canReportShift: boolean;
+  readonly canManageMachines?: boolean;
   readonly canViewReportsLink?: boolean;
   readonly initialTab?: ProductionWorkspaceTab;
 }
@@ -27,6 +28,7 @@ export function ProductionWorkspace({
   plantOpsData,
   canCreateOrder,
   canReportShift,
+  canManageMachines = false,
   canViewReportsLink = false,
   initialTab = "ORDERS",
 }: ProductionWorkspaceProps): ReactElement {
@@ -149,6 +151,7 @@ export function ProductionWorkspace({
           machineSummaries={plantOpsData.machineSummaries}
           maintenanceLogs={plantOpsData.maintenanceLogs}
           canManageMaintenance={canCreateOrder || canReportShift}
+          canManageMachines={canManageMachines}
         />
       )}
     </div>

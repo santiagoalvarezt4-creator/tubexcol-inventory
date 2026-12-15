@@ -158,7 +158,6 @@ export function RawMaterialPanel({
           <CreateReceiptDialog
             items={data.rawMaterialItems}
             suppliers={data.suppliers}
-            userRole={userRole}
           />
         ) : null}
       </header>

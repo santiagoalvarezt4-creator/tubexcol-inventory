@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { ItemType, ReceiptStatus, UnitType } from "../generated/prisma/enums";
+import { ItemType, UnitType } from "../generated/prisma/enums";
 import { emptyToUndefinedSanitized, sanitizeTextInput } from "./sanitize";
 
 export const RAW_MATERIAL_ITEM_TYPES: readonly ItemType[] = [
@@ -75,15 +75,6 @@ export const createRawMaterialReceiptSchema = z.object({
   supplierId: z.uuid({ error: "Selecciona un proveedor válido." }),
   quantity: positiveDecimal3Schema,
   referenceDoc: optionalTrimmedString(60, "El documento o remisión"),
-  initialStatus: z.preprocess(
-    emptyToUndefinedSanitized,
-    z
-      .enum([
-        ReceiptStatus.PENDIENTE_LOGISTICA,
-        ReceiptStatus.PENDIENTE_CONTABILIDAD,
-      ])
-      .optional()
-  ),
   notes: optionalTrimmedString(400, "Las observaciones"),
 });
 
@@ -92,15 +83,6 @@ export type CreateRawMaterialReceiptInput = z.infer<
 >;
 
 export const advanceReceiptStepSchema = z.discriminatedUnion("stepAction", [
-  z.object({
-    stepAction: z.literal("CONFIRM_LOGISTICS"),
-    receiptId: z.uuid({ error: "Recepción inválida." }),
-    verifiedQuantity: z.preprocess(
-      emptyToUndefinedSanitized,
-      positiveDecimal3Schema.optional()
-    ),
-    notes: optionalTrimmedString(400, "Las observaciones"),
-  }),
   z.object({
     stepAction: z.literal("APPROVE_ACCOUNTING"),
     receiptId: z.uuid({ error: "Recepción inválida." }),

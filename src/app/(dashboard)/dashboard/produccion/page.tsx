@@ -5,7 +5,11 @@ import {
   type ProductionWorkspaceTab,
 } from "@/components/production/production-workspace";
 import { Role } from "@/generated/prisma/enums";
-import { canSubjectAccessPath, subjectHasPermission } from "@/lib/auth/roles";
+import {
+  canSubjectAccessPath,
+  subjectHasAnyPermission,
+  subjectHasPermission,
+} from "@/lib/auth/roles";
 import { getCurrentUser } from "@/lib/auth/session";
 import { getPlantOpsData } from "@/lib/queries/plant-ops.queries";
 import { getProductionPageData } from "@/lib/queries/production.queries";
@@ -46,10 +50,14 @@ async function ProductionPageContent({
 
   const canCreateOrder = subjectHasPermission(user, "PROD_CREAR_OP");
   const canReportShift = subjectHasPermission(user, "PROD_REPORTAR_TURNO");
-  const canViewReportsLink =
+  const isMachineManagerRole =
     user.role === Role.PRODUCCION ||
     user.role === Role.ADMIN ||
     user.role === Role.SUPERADMIN;
+  const canManageMachines =
+    isMachineManagerRole &&
+    subjectHasAnyPermission(user, ["CATALOGO_GESTIONAR", "PROD_CREAR_OP"]);
+  const canViewReportsLink = isMachineManagerRole;
 
   return (
     <div className="mx-auto max-w-7xl">
@@ -58,6 +66,7 @@ async function ProductionPageContent({
         plantOpsData={plantOpsData}
         canCreateOrder={canCreateOrder}
         canReportShift={canReportShift}
+        canManageMachines={canManageMachines}
         canViewReportsLink={canViewReportsLink}
         initialTab={parseTab(params.tab)}
       />

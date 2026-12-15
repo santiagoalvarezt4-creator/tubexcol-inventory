@@ -99,8 +99,8 @@ export type KardexPageData =
 /**
  * Consulta auditable del Kardex.
  * Privacidad estricta (`AGENTS.md` §3): `unitCost` y valorizaciones COP para exportación
- * World Office solo se seleccionan en Prisma cuando `canRoleViewCosts(role)` es `true`
- * (`ADMIN` y `CONTABILIDAD`).
+ * World Office solo se seleccionan en Prisma cuando `canSubjectViewCosts(subject)` es `true`
+ * (`ADMIN`, `SUPERADMIN` y `CONTABILIDAD`).
  */
 export async function getKardexPageData(
   subjectOrRole: PermissionSubject | Role

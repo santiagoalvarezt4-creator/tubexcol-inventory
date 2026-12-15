@@ -65,6 +65,7 @@ export interface MachineMaintenanceSummary {
   readonly code: string;
   readonly name: string;
   readonly active: boolean;
+  readonly hasRunningOrder: boolean;
   readonly latestHours: string;
   readonly scheduledCount: number;
   readonly lastCompletedPreventiveIso: string | null;
@@ -153,7 +154,17 @@ export async function getPlantOpsData(): Promise<PlantOpsData> {
         take: 80,
       }),
       prisma.machine.findMany({
-        select: { id: true, code: true, name: true, active: true },
+        select: {
+          id: true,
+          code: true,
+          name: true,
+          active: true,
+          productionOrders: {
+            where: { status: ProductionOrderStatus.EN_PROCESO },
+            select: { id: true },
+            take: 1,
+          },
+        },
         orderBy: { code: "asc" },
       }),
       prisma.machineMaintenanceLog.findMany({
@@ -281,6 +292,7 @@ export async function getPlantOpsData(): Promise<PlantOpsData> {
         code: machine.code,
         name: machine.name,
         active: machine.active,
+        hasRunningOrder: machine.productionOrders.length > 0,
         latestHours: maxHours.toFixed(1),
         scheduledCount,
         lastCompletedPreventiveIso: lastCompletedPrevIso,

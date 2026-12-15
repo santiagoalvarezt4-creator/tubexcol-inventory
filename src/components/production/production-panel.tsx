@@ -205,7 +205,7 @@ export function ProductionPanel({
         ) : null}
       </header>
 
-      <GuideHint text="Ejemplo: Inicia una orden OP en EXT-01 para generar su lote con código de barras; al cerrar turno reporta tubos buenos y Kg de Scrap." />
+      <GuideHint text="Ejemplo: Inicia una orden OP en una extrusora disponible para generar su lote con código de barras; al cerrar turno reporta tubos buenos y Kg de Scrap." />
 
       <MachineStatusCards machines={data.machines} />
 

@@ -178,13 +178,3 @@ export function getNavSectionsForUser(
     }))
     .filter((section) => section.items.length > 0);
 }
-
-export function getNavSectionsForRole(
-  role: Role
-): readonly DashboardNavSection[] {
-  return ROLE_NAV_SECTIONS[role];
-}
-
-export function getNavItemsForRole(role: Role): readonly DashboardNavItem[] {
-  return ROLE_NAV_SECTIONS[role].flatMap((section) => section.items);
-}

@@ -17,6 +17,7 @@ import {
   getCurrentUser,
   requirePermission,
 } from "../lib/auth/session";
+import { generateNextSaleCodeInTx } from "../lib/commercial/sale-order-tx";
 import { enqueueWorldOfficeSyncRecord } from "../lib/integrations/world-office";
 import { prisma } from "../lib/prisma";
 import {
@@ -116,30 +117,6 @@ async function generateNextReservationCode(
   let nextNumber = 1;
   if (latest) {
     const suffix = latest.reservationCode.slice(prefix.length);
-    const parsed = Number.parseInt(suffix, 10);
-    if (Number.isInteger(parsed) && parsed > 0) {
-      nextNumber = parsed + 1;
-    }
-  }
-
-  return `${prefix}${String(nextNumber).padStart(4, "0")}`;
-}
-
-async function generateNextSaleCode(
-  tx: Prisma.TransactionClient
-): Promise<string> {
-  const year = getColombiaYear();
-  const prefix = `VTA-${year}-`;
-
-  const latest = await tx.saleOrder.findFirst({
-    where: { saleCode: { startsWith: prefix } },
-    select: { saleCode: true },
-    orderBy: { saleCode: "desc" },
-  });
-
-  let nextNumber = 1;
-  if (latest) {
-    const suffix = latest.saleCode.slice(prefix.length);
     const parsed = Number.parseInt(suffix, 10);
     if (Number.isInteger(parsed) && parsed > 0) {
       nextNumber = parsed + 1;
@@ -476,7 +453,7 @@ export async function manageReservationAction(
         tx,
         "Zona Despachos"
       );
-      const saleCode = await generateNextSaleCode(tx);
+      const saleCode = await generateNextSaleCodeInTx(tx);
 
       const saleOrder = await tx.saleOrder.create({
         data: {

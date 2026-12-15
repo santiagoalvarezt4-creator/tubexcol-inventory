@@ -138,7 +138,15 @@ export function CreateThirdPartyDialog({
               <Label htmlFor="tp-type">Tipo de Tercero</Label>
               <Select
                 value={type}
-                onValueChange={(value) => setType(value as ThirdPartyType)}
+                onValueChange={(value) => {
+                  if (
+                    value === ThirdPartyType.CLIENTE ||
+                    value === ThirdPartyType.PROVEEDOR ||
+                    value === ThirdPartyType.PRODUCCION_INTERNA
+                  ) {
+                    setType(value);
+                  }
+                }}
               >
                 <SelectTrigger id="tp-type" className="w-full">
                   <SelectValue />

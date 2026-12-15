@@ -243,7 +243,7 @@ function summarizeItems(items: readonly ItemMetricRow[]): {
 /**
  * Consulta operativa del Panel General de planta.
  * Privacidad estricta: `unitCost` solo se selecciona y valoriza con `Prisma.Decimal`
- * cuando `canRoleViewCosts(role)` es `true` (`ADMIN` y `CONTABILIDAD`).
+ * cuando `canSubjectViewCosts(subject)` es `true` (`ADMIN`, `SUPERADMIN` y `CONTABILIDAD`).
  */
 export async function getDashboardPageData(
   subjectOrRole: PermissionSubject | Role

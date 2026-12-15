@@ -54,7 +54,7 @@ const APP_PERMISSION_SET: ReadonlySet<string> = new Set<string>(
   APP_PERMISSIONS
 );
 
-export function isAppPermission(value: unknown): value is AppPermission {
+function isAppPermission(value: unknown): value is AppPermission {
   return typeof value === "string" && APP_PERMISSION_SET.has(value);
 }
 
@@ -237,19 +237,6 @@ export const DEFAULT_PERMISSIONS_BY_ROLE: Readonly<
   ],
 };
 
-export const COST_VISIBLE_ROLES: readonly Role[] = [
-  Role.SUPERADMIN,
-  Role.ADMIN,
-  Role.CONTABILIDAD,
-];
-
-export const SALE_PRICE_VISIBLE_ROLES: readonly Role[] = [
-  Role.SUPERADMIN,
-  Role.ADMIN,
-  Role.CONTABILIDAD,
-  Role.VENTAS,
-];
-
 export interface RoleMetadata {
   readonly label: string;
   readonly shortLabel: string;
@@ -261,7 +248,7 @@ export interface RoleMetadata {
   readonly canManageUsers: boolean;
 }
 
-export const ROLE_METADATA: Readonly<Record<Role, RoleMetadata>> = {
+const ROLE_METADATA: Readonly<Record<Role, RoleMetadata>> = {
   [Role.SUPERADMIN]: {
     label: "Superadmin (Soporte)",
     shortLabel: "SUPERADMIN",
@@ -388,7 +375,7 @@ export function resolveEffectivePermissions(
   return DEFAULT_PERMISSIONS_BY_ROLE[role];
 }
 
-export function getSubjectPermissions(
+function getSubjectPermissions(
   subject: PermissionSubject
 ): readonly AppPermission[] {
   if (subject.role === Role.SUPERADMIN) {
@@ -423,7 +410,7 @@ export interface RoutePermissionRule {
   readonly requiredAnyPermissions: readonly AppPermission[];
 }
 
-export const MODULE_ROUTE_RULES: readonly RoutePermissionRule[] = [
+const MODULE_ROUTE_RULES: readonly RoutePermissionRule[] = [
   {
     prefix: "/dashboard/usuarios",
     requiredAnyPermissions: ["USUARIOS_GESTIONAR"],
@@ -510,16 +497,4 @@ export function canSubjectAccessPath(
   }
 
   return true;
-}
-
-export function canRoleViewCosts(role: Role): boolean {
-  return canSubjectViewCosts({ role });
-}
-
-export function canRoleViewSalePrices(role: Role): boolean {
-  return canSubjectViewSalePrices({ role });
-}
-
-export function canRoleAccessPath(role: Role, pathname: string): boolean {
-  return canSubjectAccessPath({ role }, pathname);
 }

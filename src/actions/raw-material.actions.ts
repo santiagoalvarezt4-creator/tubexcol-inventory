@@ -137,7 +137,6 @@ export async function createRawMaterialReceiptAction(
       supplierId: getFormString(formData, "supplierId"),
       quantity: getFormString(formData, "quantity"),
       referenceDoc: getFormString(formData, "referenceDoc"),
-      initialStatus: getFormString(formData, "initialStatus"),
       notes: getFormString(formData, "notes"),
     });
 
@@ -205,9 +204,7 @@ export async function createRawMaterialReceiptAction(
       };
     }
 
-    // Recepción visual directa por remisión: pasa directo a PENDIENTE_CONTABILIDAD sin paso intermedio de pesaje.
-    const resolvedStatus: ReceiptStatus = ReceiptStatus.PENDIENTE_CONTABILIDAD;
-
+    // Recepción visual directa por remisión: pasa directo a validación de Contabilidad.
     const formattedNotesParts: string[] = [];
     if (input.referenceDoc) {
       formattedNotesParts.push(`Remisión: ${input.referenceDoc}`);
@@ -227,12 +224,9 @@ export async function createRawMaterialReceiptAction(
           quantity: new Prisma.Decimal(input.quantity),
           // El costo real solo lo valida Contabilidad/Admin al aprobar el ingreso a almacén.
           unitCost: new Prisma.Decimal("0.00"),
-          status: resolvedStatus,
+          status: ReceiptStatus.PENDIENTE_CONTABILIDAD,
           receivedById: sessionUser.userId,
-          validatedById:
-            resolvedStatus === ReceiptStatus.PENDIENTE_CONTABILIDAD
-              ? sessionUser.userId
-              : null,
+          validatedById: sessionUser.userId,
           notes:
             formattedNotesParts.length > 0
               ? formattedNotesParts.join(" | ")
@@ -291,7 +285,6 @@ export async function advanceReceiptStepAction(
     const parsed = advanceReceiptStepSchema.safeParse({
       stepAction: rawStepAction,
       receiptId: getFormString(formData, "receiptId"),
-      verifiedQuantity: getFormString(formData, "verifiedQuantity"),
       unitCost: getFormString(formData, "unitCost"),
       locationId: getFormString(formData, "locationId"),
       invoiceRef: getFormString(formData, "invoiceRef"),
@@ -308,14 +301,6 @@ export async function advanceReceiptStepAction(
     }
 
     const input = parsed.data;
-
-    if (input.stepAction === "CONFIRM_LOGISTICS") {
-      return {
-        ok: false,
-        error:
-          "La recepción pasa directamente a validación de Contabilidad con la cantidad de la remisión.",
-      };
-    }
 
     if (input.stepAction === "APPROVE_ACCOUNTING") {
       const sessionUser = await requirePermission(["MP_APROBAR_COSTO"]);

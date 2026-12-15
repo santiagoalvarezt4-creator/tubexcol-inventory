@@ -7,14 +7,18 @@ import {
   MaintenanceStatus,
   MovementType,
   Prisma,
+  ProductionOrderStatus,
   QualityVerdict,
+  Role,
 } from "../generated/prisma/client";
 import { AuthError, requirePermission } from "../lib/auth/session";
 import { prisma } from "../lib/prisma";
 import {
   completeMaintenanceLogSchema,
+  createExtruderMachineSchema,
   createMaintenanceLogSchema,
   createQualityInspectionSchema,
+  toggleMachineActiveSchema,
 } from "../validations/plant-ops.schema";
 
 export interface PlantOpsFieldErrors {
@@ -58,6 +62,39 @@ const lockedItemRowSchema = z.object({
   current_stock: decimalValueSchema,
   reserved_stock: decimalValueSchema,
 });
+
+const lockedMachineRowSchema = z.object({
+  id: z.uuid(),
+  code: z.string(),
+  name: z.string(),
+  active: z.boolean(),
+});
+
+const MACHINE_MANAGER_ROLES: readonly Role[] = [
+  Role.SUPERADMIN,
+  Role.ADMIN,
+  Role.PRODUCCION,
+];
+
+async function requireMachineManager(): Promise<void> {
+  const sessionUser = await requirePermission([
+    "CATALOGO_GESTIONAR",
+    "PROD_CREAR_OP",
+  ]);
+  if (!MACHINE_MANAGER_ROLES.includes(sessionUser.role)) {
+    throw new AuthError(
+      "FORBIDDEN",
+      "Solo Gerencia, Superadmin o Ingeniería y Producción pueden gestionar extrusoras."
+    );
+  }
+}
+
+function revalidateMachineRoutes(): void {
+  revalidatePath("/dashboard/produccion");
+  revalidatePath("/dashboard/catalogo");
+  revalidatePath("/dashboard/kardex");
+  revalidatePath("/dashboard");
+}
 
 function getColombiaYear(): string {
   return new Intl.DateTimeFormat("en-CA", {
@@ -452,6 +489,152 @@ export async function completeMaintenanceLogAction(rawInput: unknown): Promise<
     return {
       ok: false,
       error: "No fue posible completar el mantenimiento.",
+    };
+  }
+}
+
+export interface CreateMachineResultData {
+  readonly id: string;
+  readonly code: string;
+  readonly name: string;
+  readonly active: boolean;
+}
+
+export async function createMachineAction(
+  rawInput: unknown
+): Promise<PlantOpsActionResult<CreateMachineResultData>> {
+  try {
+    await requireMachineManager();
+
+    const parsed = createExtruderMachineSchema.safeParse(rawInput);
+    if (!parsed.success) {
+      return {
+        ok: false,
+        error: "Revisa los datos de la nueva extrusora antes de guardar.",
+        fieldErrors: z.flattenError(parsed.error).fieldErrors,
+      };
+    }
+
+    const input = parsed.data;
+    const displayName = input.technicalNotes
+      ? `${input.name} — ${input.technicalNotes}`
+      : input.name;
+
+    const created = await prisma.machine.create({
+      data: {
+        code: input.code,
+        name: displayName,
+        active: true,
+      },
+      select: { id: true, code: true, name: true, active: true },
+    });
+
+    revalidateMachineRoutes();
+
+    return {
+      ok: true,
+      message: `Extrusora ${created.code} (${created.name}) registrada y habilitada en planta.`,
+      data: created,
+    };
+  } catch (error: unknown) {
+    if (error instanceof AuthError || error instanceof PlantOpsDomainError) {
+      return { ok: false, error: error.message };
+    }
+    if (
+      error instanceof Prisma.PrismaClientKnownRequestError &&
+      error.code === "P2002"
+    ) {
+      return {
+        ok: false,
+        error: "Ya existe una extrusora registrada con ese código.",
+        fieldErrors: { code: ["Este código de máquina ya está en uso."] },
+      };
+    }
+
+    console.error("Error en createMachineAction:", error);
+    return {
+      ok: false,
+      error: "No fue posible registrar la nueva extrusora.",
+    };
+  }
+}
+
+export interface ToggleMachineActiveResultData {
+  readonly id: string;
+  readonly code: string;
+  readonly active: boolean;
+}
+
+export async function toggleMachineActiveAction(
+  rawInput: unknown
+): Promise<PlantOpsActionResult<ToggleMachineActiveResultData>> {
+  try {
+    await requireMachineManager();
+
+    const parsed = toggleMachineActiveSchema.safeParse(rawInput);
+    if (!parsed.success) {
+      return {
+        ok: false,
+        error: "Solicitud inválida para actualizar el estado de la extrusora.",
+      };
+    }
+
+    const input = parsed.data;
+
+    const updated = await prisma.$transaction(async (tx) => {
+      const machineRows = await tx.$queryRaw<unknown[]>`
+        SELECT id, code, name, active
+        FROM machines
+        WHERE id = ${input.machineId}::uuid
+        FOR UPDATE
+      `;
+
+      const firstMachine = machineRows[0];
+      if (!firstMachine) {
+        throw new PlantOpsDomainError("La extrusora seleccionada no existe.");
+      }
+      const machine = lockedMachineRowSchema.parse(firstMachine);
+
+      if (!input.active) {
+        const runningOrdersCount = await tx.productionOrder.count({
+          where: {
+            machineId: machine.id,
+            status: ProductionOrderStatus.EN_PROCESO,
+          },
+        });
+
+        if (runningOrdersCount > 0) {
+          throw new PlantOpsDomainError(
+            `No puedes desactivar ${machine.code} porque tiene una orden de producción EN PROCESO. Finalízala primero.`
+          );
+        }
+      }
+
+      return tx.machine.update({
+        where: { id: machine.id },
+        data: { active: input.active },
+        select: { id: true, code: true, active: true },
+      });
+    });
+
+    revalidateMachineRoutes();
+
+    return {
+      ok: true,
+      message: updated.active
+        ? `Extrusora ${updated.code} activada y disponible en producción.`
+        : `Extrusora ${updated.code} desactivada (mantenimiento / fuera de línea).`,
+      data: updated,
+    };
+  } catch (error: unknown) {
+    if (error instanceof AuthError || error instanceof PlantOpsDomainError) {
+      return { ok: false, error: error.message };
+    }
+
+    console.error("Error en toggleMachineActiveAction:", error);
+    return {
+      ok: false,
+      error: "No fue posible cambiar el estado de la extrusora.",
     };
   }
 }

@@ -41,6 +41,19 @@ class CatalogDomainError extends Error {
   }
 }
 
+const MACHINE_MANAGER_ROLES: readonly Role[] = [
+  Role.SUPERADMIN,
+  Role.ADMIN,
+  Role.PRODUCCION,
+];
+
+const lockedMachineRowSchema = z.object({
+  id: z.uuid(),
+  code: z.string(),
+  name: z.string(),
+  active: z.boolean(),
+});
+
 function revalidateCatalogDependents(): void {
   revalidatePath("/dashboard/catalogo");
   revalidatePath("/dashboard/materia-prima");
@@ -48,6 +61,8 @@ function revalidateCatalogDependents(): void {
   revalidatePath("/dashboard/inventario");
   revalidatePath("/dashboard/reservas");
   revalidatePath("/dashboard/ventas");
+  revalidatePath("/dashboard/kardex");
+  revalidatePath("/dashboard");
 }
 
 function slugifyName(rawName: string): string {
@@ -260,7 +275,16 @@ export async function createMachineAction(rawInput: unknown): Promise<
   }>
 > {
   try {
-    await requirePermission(["CATALOGO_GESTIONAR"]);
+    const sessionUser = await requirePermission(["CATALOGO_GESTIONAR"]);
+    if (
+      !MACHINE_MANAGER_ROLES.includes(sessionUser.role) &&
+      !sessionUser.hasCustomPermissions
+    ) {
+      throw new AuthError(
+        "FORBIDDEN",
+        "Solo Gerencia, Superadmin o Producción pueden registrar extrusoras."
+      );
+    }
 
     const parsed = createMachineSchema.safeParse(rawInput);
     if (!parsed.success) {
@@ -319,7 +343,16 @@ export async function toggleMachineStatusAction(rawInput: unknown): Promise<
   }>
 > {
   try {
-    await requirePermission(["CATALOGO_GESTIONAR"]);
+    const sessionUser = await requirePermission(["CATALOGO_GESTIONAR"]);
+    if (
+      !MACHINE_MANAGER_ROLES.includes(sessionUser.role) &&
+      !sessionUser.hasCustomPermissions
+    ) {
+      throw new AuthError(
+        "FORBIDDEN",
+        "Solo Gerencia, Superadmin o Producción pueden activar o desactivar extrusoras."
+      );
+    }
 
     const parsed = toggleMachineStatusSchema.safeParse(rawInput);
     if (!parsed.success) {
@@ -332,14 +365,18 @@ export async function toggleMachineStatusAction(rawInput: unknown): Promise<
     const input = parsed.data;
 
     const updated = await prisma.$transaction(async (tx) => {
-      const machine = await tx.machine.findUnique({
-        where: { id: input.machineId },
-        select: { id: true, code: true, name: true, active: true },
-      });
+      const machineRows = await tx.$queryRaw<unknown[]>`
+        SELECT id, code, name, active
+        FROM machines
+        WHERE id = ${input.machineId}::uuid
+        FOR UPDATE
+      `;
 
-      if (!machine) {
+      const firstMachine = machineRows[0];
+      if (!firstMachine) {
         throw new CatalogDomainError("La máquina seleccionada no existe.");
       }
+      const machine = lockedMachineRowSchema.parse(firstMachine);
 
       if (!input.active) {
         const runningOrdersCount = await tx.productionOrder.count({

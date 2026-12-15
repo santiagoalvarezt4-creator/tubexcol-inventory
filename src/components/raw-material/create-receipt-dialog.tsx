@@ -33,7 +33,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
-import { ReceiptStatus, Role, UnitType } from "@/generated/prisma/enums";
+import { UnitType } from "@/generated/prisma/enums";
 import type {
   RawMaterialItemOption,
   SupplierOption,
@@ -50,7 +50,6 @@ const UNIT_SHORT_LABEL: Readonly<Record<UnitType, string>> = {
 export interface CreateReceiptDialogProps {
   readonly items: readonly RawMaterialItemOption[];
   readonly suppliers: readonly SupplierOption[];
-  readonly userRole?: Role;
 }
 
 export function CreateReceiptDialog({
@@ -101,7 +100,6 @@ export function CreateReceiptDialog({
     formData.set("supplierId", supplierId);
     formData.set("quantity", quantity);
     formData.set("referenceDoc", referenceDoc);
-    formData.set("initialStatus", ReceiptStatus.PENDIENTE_CONTABILIDAD);
     formData.set("notes", notes);
 
     startTransition(async () => {

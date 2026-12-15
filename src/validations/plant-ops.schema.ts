@@ -137,3 +137,62 @@ export const completeMaintenanceLogSchema = z.object({
 export type CompleteMaintenanceLogInput = z.infer<
   typeof completeMaintenanceLogSchema
 >;
+
+export const createExtruderMachineSchema = z
+  .object({
+    code: z.preprocess(
+      (value) => {
+        const cleaned = sanitizeTextInput(value);
+        return typeof cleaned === "string" ? cleaned.toUpperCase() : cleaned;
+      },
+      z
+        .string({ error: "Ingresa el código de la extrusora (ej. EXT-03)." })
+        .min(2, { error: "El código debe tener al menos 2 caracteres." })
+        .max(30, { error: "El código no puede superar 30 caracteres." })
+        .regex(/^[A-Z0-9][A-Z0-9._-]*$/, {
+          error: "Usa solo letras mayúsculas, números y guiones (ej. EXT-03).",
+        })
+    ),
+    name: z.preprocess(
+      sanitizeTextInput,
+      z
+        .string({ error: "Ingresa el nombre descriptivo de la extrusora." })
+        .min(3, { error: "El nombre debe tener al menos 3 caracteres." })
+        .max(120, { error: "El nombre no puede superar 120 caracteres." })
+    ),
+    technicalNotes: z.preprocess(
+      emptyToUndefinedSanitized,
+      z
+        .string()
+        .max(80, {
+          error: "La observación o capacidad no puede superar 80 caracteres.",
+        })
+        .optional()
+    ),
+  })
+  .refine(
+    (data) => {
+      if (!data.technicalNotes) {
+        return true;
+      }
+      return `${data.name} — ${data.technicalNotes}`.length <= 120;
+    },
+    {
+      error:
+        "El nombre junto con la observación/capacidad no puede superar 120 caracteres.",
+      path: ["technicalNotes"],
+    }
+  );
+
+export type CreateExtruderMachineInput = z.infer<
+  typeof createExtruderMachineSchema
+>;
+
+export const toggleMachineActiveSchema = z.object({
+  machineId: z.uuid({ error: "Máquina extrusora inválida." }),
+  active: z.boolean({ error: "Estado de activación inválido." }),
+});
+
+export type ToggleMachineActiveInput = z.infer<
+  typeof toggleMachineActiveSchema
+>;

@@ -96,7 +96,7 @@ export type InventoryPageData =
 /**
  * Consulta unificada de Inventario (`Item`) y Lotes Físicos (`InventoryLot`).
  * Regla estricta de seguridad: `unitCost` y valorización en COP solo se seleccionan
- * en Prisma cuando `canRoleViewCosts(role)` es `true` (`ADMIN` y `CONTABILIDAD`).
+ * en Prisma cuando `canSubjectViewCosts(subject)` es `true` (`ADMIN`, `SUPERADMIN` y `CONTABILIDAD`).
  */
 export async function getInventoryPageData(
   subjectOrRole: PermissionSubject | Role

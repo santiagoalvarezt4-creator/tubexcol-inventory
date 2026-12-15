@@ -12,7 +12,11 @@ import {
   UnitType,
   WorldOfficeDocType,
 } from "../generated/prisma/client";
-import { AuthError, requirePermission } from "../lib/auth/session";
+import {
+  AuthError,
+  getCurrentUser,
+  requirePermission,
+} from "../lib/auth/session";
 import { enqueueWorldOfficeSyncRecord } from "../lib/integrations/world-office";
 import { prisma } from "../lib/prisma";
 import {
@@ -274,6 +278,14 @@ export async function advanceReceiptStepAction(
   formData: FormData
 ): Promise<ReceiptActionResult<AdvanceReceiptResultData>> {
   try {
+    const currentUser = await getCurrentUser();
+    if (!currentUser) {
+      throw new AuthError(
+        "UNAUTHENTICATED",
+        "Debes iniciar sesión para realizar esta operación."
+      );
+    }
+
     const rawStepAction = getFormString(formData, "stepAction");
 
     const parsed = advanceReceiptStepSchema.safeParse({

@@ -4,14 +4,7 @@ import {
   MaintenanceType,
   QualityVerdict,
 } from "../generated/prisma/enums";
-
-function emptyToUndefined(value: unknown): unknown {
-  if (typeof value === "string") {
-    const trimmed = value.trim();
-    return trimmed.length === 0 ? undefined : trimmed;
-  }
-  return value;
-}
+import { emptyToUndefinedSanitized, sanitizeTextInput } from "./sanitize";
 
 function normalizeDecimal(value: unknown): unknown {
   if (typeof value === "string") {
@@ -50,12 +43,12 @@ const nonNegativeHoursSchema = z.preprocess(
 );
 
 const optionalUuidSchema = z.preprocess(
-  emptyToUndefined,
+  emptyToUndefinedSanitized,
   z.uuid({ error: "Identificador inválido." }).optional()
 );
 
 const optionalDateSchema = z.preprocess(
-  emptyToUndefined,
+  emptyToUndefinedSanitized,
   z
     .string()
     .regex(/^\d{4}-\d{2}-\d{2}$/, {
@@ -65,7 +58,7 @@ const optionalDateSchema = z.preprocess(
 );
 
 const optionalNotesSchema = z.preprocess(
-  emptyToUndefined,
+  emptyToUndefinedSanitized,
   z
     .string()
     .max(500, {
@@ -102,16 +95,20 @@ export const createMaintenanceLogSchema = z.object({
     error: "Selecciona el tipo de mantenimiento o parada.",
   }),
   machineHours: nonNegativeHoursSchema,
-  description: z
-    .string({ error: "Describe la actividad o novedad de mantenimiento." })
-    .trim()
-    .min(5, { error: "La descripción debe tener al menos 5 caracteres." })
-    .max(500, { error: "La descripción no puede superar 500 caracteres." }),
-  technicianName: z
-    .string({ error: "Ingresa el técnico o responsable." })
-    .trim()
-    .min(2, { error: "El nombre del responsable es obligatorio." })
-    .max(120, { error: "El nombre no puede superar 120 caracteres." }),
+  description: z.preprocess(
+    sanitizeTextInput,
+    z
+      .string({ error: "Describe la actividad o novedad de mantenimiento." })
+      .min(5, { error: "La descripción debe tener al menos 5 caracteres." })
+      .max(500, { error: "La descripción no puede superar 500 caracteres." })
+  ),
+  technicianName: z.preprocess(
+    sanitizeTextInput,
+    z
+      .string({ error: "Ingresa el técnico o responsable." })
+      .min(2, { error: "El nombre del responsable es obligatorio." })
+      .max(120, { error: "El nombre no puede superar 120 caracteres." })
+  ),
   status: z.enum(MaintenanceStatus).default(MaintenanceStatus.PROGRAMADO),
   scheduledAt: optionalDateSchema,
 });
@@ -124,7 +121,7 @@ export const completeMaintenanceLogSchema = z.object({
   maintenanceId: z.uuid({ error: "Registro de mantenimiento inválido." }),
   machineHours: z.preprocess(
     (value) => {
-      const cleaned = emptyToUndefined(value);
+      const cleaned = emptyToUndefinedSanitized(value);
       return cleaned === undefined ? undefined : normalizeDecimal(cleaned);
     },
     z

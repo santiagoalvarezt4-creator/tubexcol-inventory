@@ -3,6 +3,10 @@ import { WorldOfficeSyncStatus } from "@/generated/prisma/enums";
 import { verifyWorldOfficeSyncToken } from "@/lib/integrations/world-office";
 import { prisma } from "@/lib/prisma";
 
+const NO_STORE_HEADERS = {
+  "Cache-Control": "no-store",
+} as const;
+
 export async function GET(request: NextRequest): Promise<NextResponse> {
   const tokenCheck = verifyWorldOfficeSyncToken(
     request.headers.get("x-wo-sync-token")
@@ -10,7 +14,7 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
   if (!tokenCheck.ok) {
     return NextResponse.json(
       { ok: false, error: tokenCheck.error },
-      { status: tokenCheck.status }
+      { status: tokenCheck.status, headers: NO_STORE_HEADERS }
     );
   }
 
@@ -29,18 +33,21 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
       take: 50,
     });
 
-    return NextResponse.json({
-      ok: true,
-      count: pendingRecords.length,
-      records: pendingRecords.map((record) => ({
-        id: record.id,
-        documentType: record.documentType,
-        referenceCode: record.referenceCode,
-        payload: record.payload,
-        status: record.status,
-        createdAt: record.createdAt.toISOString(),
-      })),
-    });
+    return NextResponse.json(
+      {
+        ok: true,
+        count: pendingRecords.length,
+        records: pendingRecords.map((record) => ({
+          id: record.id,
+          documentType: record.documentType,
+          referenceCode: record.referenceCode,
+          payload: record.payload,
+          status: record.status,
+          createdAt: record.createdAt.toISOString(),
+        })),
+      },
+      { headers: NO_STORE_HEADERS }
+    );
   } catch (error: unknown) {
     console.error(
       "Error en GET /api/integrations/world-office/pending:",
@@ -51,7 +58,7 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
         ok: false,
         error: "Error interno consultando la cola de World Office.",
       },
-      { status: 500 }
+      { status: 500, headers: NO_STORE_HEADERS }
     );
   }
 }

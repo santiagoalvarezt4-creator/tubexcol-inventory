@@ -1,13 +1,6 @@
 import { z } from "zod";
 import { positiveDecimal3Schema } from "./raw-material.schema";
-
-function emptyToUndefined(value: unknown): unknown {
-  if (typeof value === "string") {
-    const trimmed = value.trim();
-    return trimmed.length === 0 ? undefined : trimmed;
-  }
-  return value;
-}
+import { emptyToUndefinedSanitized } from "./sanitize";
 
 function normalizeDecimalInput(value: unknown): unknown {
   if (typeof value === "string") {
@@ -17,7 +10,7 @@ function normalizeDecimalInput(value: unknown): unknown {
 }
 
 const optionalNotesSchema = z.preprocess(
-  emptyToUndefined,
+  emptyToUndefinedSanitized,
   z
     .string()
     .max(500, { error: "Las observaciones no pueden superar 500 caracteres." })
@@ -42,7 +35,7 @@ export const nonNegativeDecimal3Schema = z.preprocess(
 );
 
 const optionalCommitmentDateSchema = z.preprocess(
-  emptyToUndefined,
+  emptyToUndefinedSanitized,
   z
     .string()
     .refine(
@@ -88,7 +81,7 @@ export const completeProductionOrderSchema = z.object({
     error: "Selecciona la bodega destino para los tubos buenos.",
   }),
   scrapLocationId: z.preprocess(
-    emptyToUndefined,
+    emptyToUndefinedSanitized,
     z
       .uuid({ error: "Selecciona una ubicación válida para el scrap." })
       .optional()

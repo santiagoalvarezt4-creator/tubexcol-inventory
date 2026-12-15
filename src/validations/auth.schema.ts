@@ -8,10 +8,12 @@ export const loginSchema = z.object({
     .string()
     .trim()
     .toLowerCase()
+    .max(254, { error: "El correo electrónico es demasiado largo." })
     .pipe(z.email({ error: "Ingresa un correo electrónico válido." })),
   password: z
     .string()
-    .min(6, { error: "La contraseña debe tener al menos 6 caracteres." }),
+    .min(6, { error: "La contraseña debe tener al menos 6 caracteres." })
+    .max(128, { error: "La contraseña supera la longitud máxima permitida." }),
 });
 
 export type LoginInput = z.infer<typeof loginSchema>;

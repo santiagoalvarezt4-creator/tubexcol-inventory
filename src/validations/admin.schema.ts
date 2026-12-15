@@ -5,23 +5,18 @@ import {
   ThirdPartyType,
 } from "../generated/prisma/enums";
 import { APP_PERMISSIONS } from "../lib/auth/roles";
-
-function emptyToUndefined(value: unknown): unknown {
-  if (typeof value === "string") {
-    const trimmed = value.trim();
-    return trimmed.length === 0 ? undefined : trimmed;
-  }
-  return value;
-}
+import { emptyToUndefinedSanitized, sanitizeTextInput } from "./sanitize";
 
 export const createThirdPartySchema = z.object({
-  name: z
-    .string({ error: "Ingresa el nombre o razón social." })
-    .trim()
-    .min(2, { error: "El nombre debe tener al menos 2 caracteres." })
-    .max(200, { error: "El nombre no puede superar 200 caracteres." }),
+  name: z.preprocess(
+    sanitizeTextInput,
+    z
+      .string({ error: "Ingresa el nombre o razón social." })
+      .min(2, { error: "El nombre debe tener al menos 2 caracteres." })
+      .max(200, { error: "El nombre no puede superar 200 caracteres." })
+  ),
   documentNit: z.preprocess(
-    emptyToUndefined,
+    emptyToUndefinedSanitized,
     z
       .string()
       .max(20, { error: "El NIT o documento no puede superar 20 caracteres." })
@@ -31,7 +26,7 @@ export const createThirdPartySchema = z.object({
     error: "Selecciona el tipo de tercero.",
   }),
   contactPhone: z.preprocess(
-    emptyToUndefined,
+    emptyToUndefinedSanitized,
     z
       .string()
       .max(30, { error: "El teléfono no puede superar 30 caracteres." })
@@ -42,13 +37,15 @@ export const createThirdPartySchema = z.object({
 export type CreateThirdPartyInput = z.infer<typeof createThirdPartySchema>;
 
 export const createCategorySchema = z.object({
-  name: z
-    .string({ error: "Ingresa el nombre de la categoría o línea." })
-    .trim()
-    .min(2, { error: "El nombre debe tener al menos 2 caracteres." })
-    .max(120, { error: "El nombre no puede superar 120 caracteres." }),
+  name: z.preprocess(
+    sanitizeTextInput,
+    z
+      .string({ error: "Ingresa el nombre de la categoría o línea." })
+      .min(2, { error: "El nombre debe tener al menos 2 caracteres." })
+      .max(120, { error: "El nombre no puede superar 120 caracteres." })
+  ),
   description: z.preprocess(
-    emptyToUndefined,
+    emptyToUndefinedSanitized,
     z
       .string()
       .max(400, { error: "La descripción no puede superar 400 caracteres." })
@@ -59,13 +56,15 @@ export const createCategorySchema = z.object({
 export type CreateCategoryInput = z.infer<typeof createCategorySchema>;
 
 export const createLocationSchema = z.object({
-  name: z
-    .string({ error: "Ingresa el nombre de la bodega o ubicación." })
-    .trim()
-    .min(2, { error: "El nombre debe tener al menos 2 caracteres." })
-    .max(120, { error: "El nombre no puede superar 120 caracteres." }),
+  name: z.preprocess(
+    sanitizeTextInput,
+    z
+      .string({ error: "Ingresa el nombre de la bodega o ubicación." })
+      .min(2, { error: "El nombre debe tener al menos 2 caracteres." })
+      .max(120, { error: "El nombre no puede superar 120 caracteres." })
+  ),
   description: z.preprocess(
-    emptyToUndefined,
+    emptyToUndefinedSanitized,
     z
       .string()
       .max(400, { error: "La descripción no puede superar 400 caracteres." })
@@ -86,11 +85,13 @@ export const createMachineSchema = z.object({
         error: "Usa solo letras mayúsculas, números y guiones (ej. EXT-03).",
       })
   ),
-  name: z
-    .string({ error: "Ingresa el nombre descriptivo de la máquina." })
-    .trim()
-    .min(3, { error: "El nombre debe tener al menos 3 caracteres." })
-    .max(120, { error: "El nombre no puede superar 120 caracteres." }),
+  name: z.preprocess(
+    sanitizeTextInput,
+    z
+      .string({ error: "Ingresa el nombre descriptivo de la máquina." })
+      .min(3, { error: "El nombre debe tener al menos 3 caracteres." })
+      .max(120, { error: "El nombre no puede superar 120 caracteres." })
+  ),
 });
 
 export type CreateMachineInput = z.infer<typeof createMachineSchema>;
@@ -105,11 +106,13 @@ export type ToggleMachineStatusInput = z.infer<
 >;
 
 export const createUserSchema = z.object({
-  name: z
-    .string({ error: "Ingresa el nombre completo del empleado." })
-    .trim()
-    .min(3, { error: "El nombre debe tener al menos 3 caracteres." })
-    .max(120, { error: "El nombre no puede superar 120 caracteres." }),
+  name: z.preprocess(
+    sanitizeTextInput,
+    z
+      .string({ error: "Ingresa el nombre completo del empleado." })
+      .min(3, { error: "El nombre debe tener al menos 3 caracteres." })
+      .max(120, { error: "El nombre no puede superar 120 caracteres." })
+  ),
   email: z.preprocess(
     (value) => (typeof value === "string" ? value.trim().toLowerCase() : value),
     z
@@ -159,7 +162,7 @@ export const updateSystemContractSchema = z.object({
     error: "Selecciona un estado de contrato válido.",
   }),
   expiresAt: z.preprocess(
-    emptyToUndefined,
+    emptyToUndefinedSanitized,
     z
       .string()
       .regex(/^\d{4}-\d{2}-\d{2}$/, {
@@ -168,7 +171,7 @@ export const updateSystemContractSchema = z.object({
       .optional()
   ),
   message: z.preprocess(
-    emptyToUndefined,
+    emptyToUndefinedSanitized,
     z
       .string()
       .max(280, {

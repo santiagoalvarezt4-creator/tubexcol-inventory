@@ -1,14 +1,7 @@
 import { z } from "zod";
 import { ItemType, LotStatus, UnitType } from "../generated/prisma/enums";
 import { nonNegativeDecimal3Schema } from "./production.schema";
-
-function emptyToUndefined(value: unknown): unknown {
-  if (typeof value === "string") {
-    const trimmed = value.trim();
-    return trimmed.length === 0 ? undefined : trimmed;
-  }
-  return value;
-}
+import { emptyToUndefinedSanitized, sanitizeTextInput } from "./sanitize";
 
 function normalizeDecimalInput(value: unknown): unknown {
   if (typeof value === "string") {
@@ -19,7 +12,7 @@ function normalizeDecimalInput(value: unknown): unknown {
 
 const optionalTrimmedString = (maxLength: number, fieldLabel: string) =>
   z.preprocess(
-    emptyToUndefined,
+    emptyToUndefinedSanitized,
     z
       .string()
       .max(maxLength, {
@@ -44,7 +37,7 @@ const nonNegativeCurrencySchema = z.preprocess(
 
 const optionalPositiveLengthSchema = z.preprocess(
   (value) => {
-    const cleaned = emptyToUndefined(value);
+    const cleaned = emptyToUndefinedSanitized(value);
     return cleaned === undefined ? undefined : normalizeDecimalInput(cleaned);
   },
   z
@@ -70,7 +63,7 @@ export const createItemSchema = z.object({
         "El SKU solo permite mayúsculas, números, guiones, puntos o guion bajo.",
     }),
   barcode: z.preprocess(
-    emptyToUndefined,
+    emptyToUndefinedSanitized,
     z
       .string()
       .max(64, { error: "El código de barras no puede superar 64 caracteres." })
@@ -80,11 +73,13 @@ export const createItemSchema = z.object({
       })
       .optional()
   ),
-  name: z
-    .string({ error: "Ingresa el nombre del ítem." })
-    .trim()
-    .min(3, { error: "El nombre debe tener al menos 3 caracteres." })
-    .max(200, { error: "El nombre no puede superar 200 caracteres." }),
+  name: z.preprocess(
+    sanitizeTextInput,
+    z
+      .string({ error: "Ingresa el nombre del ítem." })
+      .min(3, { error: "El nombre debe tener al menos 3 caracteres." })
+      .max(200, { error: "El nombre no puede superar 200 caracteres." })
+  ),
   description: optionalTrimmedString(500, "La descripción"),
   itemType: z.enum(ItemType, {
     error: "Selecciona un tipo de ítem válido.",

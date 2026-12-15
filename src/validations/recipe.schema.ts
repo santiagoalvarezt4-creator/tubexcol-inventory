@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { ItemType } from "../generated/prisma/enums";
 import { positiveDecimal3Schema } from "./raw-material.schema";
+import { emptyToUndefinedSanitized, sanitizeTextInput } from "./sanitize";
 
 export const RECIPE_OUTPUT_ITEM_TYPES: readonly ItemType[] = [
   ItemType.PRODUCTO_TERMINADO,
@@ -13,14 +14,6 @@ export const RECIPE_INGREDIENT_ITEM_TYPES: readonly ItemType[] = [
   ItemType.COMPUESTO,
   ItemType.SCRAP,
 ];
-
-function emptyToUndefined(value: unknown): unknown {
-  if (typeof value === "string") {
-    const trimmed = value.trim();
-    return trimmed.length === 0 ? undefined : trimmed;
-  }
-  return value;
-}
 
 export const recipeCodeSchema = z
   .string({ error: "Ingresa un código de receta." })
@@ -42,20 +35,22 @@ export type RecipeIngredientInput = z.infer<typeof recipeIngredientInputSchema>;
 
 export const createRecipeSchema = z.object({
   code: recipeCodeSchema,
-  name: z
-    .string({ error: "Ingresa un nombre descriptivo para la fórmula." })
-    .trim()
-    .min(3, { error: "El nombre debe tener al menos 3 caracteres." })
-    .max(160, { error: "El nombre no puede superar 160 caracteres." }),
+  name: z.preprocess(
+    sanitizeTextInput,
+    z
+      .string({ error: "Ingresa un nombre descriptivo para la fórmula." })
+      .min(3, { error: "El nombre debe tener al menos 3 caracteres." })
+      .max(160, { error: "El nombre no puede superar 160 caracteres." })
+  ),
   outputItemId: z.uuid({
     error: "Selecciona el tubo o producto terminado que produce esta receta.",
   }),
   outputQuantity: z.preprocess(
-    emptyToUndefined,
+    emptyToUndefinedSanitized,
     positiveDecimal3Schema.optional().default("1.000")
   ),
   notes: z.preprocess(
-    emptyToUndefined,
+    emptyToUndefinedSanitized,
     z
       .string()
       .max(500, { error: "Las notas no pueden superar 500 caracteres." })
@@ -64,6 +59,7 @@ export const createRecipeSchema = z.object({
   ingredients: z
     .array(recipeIngredientInputSchema)
     .min(1, { error: "Agrega al menos un ingrediente a la receta." })
+    .max(30, { error: "Máximo 30 ingredientes por receta." })
     .refine(
       (items) => {
         const uniqueIds = new Set(items.map((item) => item.materialItemId));
@@ -81,13 +77,15 @@ export type CreateRecipeInput = z.infer<typeof createRecipeSchema>;
 export const duplicateRecipeSchema = z.object({
   sourceRecipeId: z.uuid({ error: "Receta origen inválida." }),
   code: recipeCodeSchema,
-  name: z
-    .string({ error: "Ingresa el nombre de la nueva variante." })
-    .trim()
-    .min(3, { error: "El nombre debe tener al menos 3 caracteres." })
-    .max(160, { error: "El nombre no puede superar 160 caracteres." }),
+  name: z.preprocess(
+    sanitizeTextInput,
+    z
+      .string({ error: "Ingresa el nombre de la nueva variante." })
+      .min(3, { error: "El nombre debe tener al menos 3 caracteres." })
+      .max(160, { error: "El nombre no puede superar 160 caracteres." })
+  ),
   notes: z.preprocess(
-    emptyToUndefined,
+    emptyToUndefinedSanitized,
     z
       .string()
       .max(500, { error: "Las notas no pueden superar 500 caracteres." })
@@ -96,6 +94,7 @@ export const duplicateRecipeSchema = z.object({
   ingredients: z
     .array(recipeIngredientInputSchema)
     .min(1, { error: "La variante debe tener al menos un ingrediente." })
+    .max(30, { error: "Máximo 30 ingredientes por receta." })
     .refine(
       (items) => {
         const uniqueIds = new Set(items.map((item) => item.materialItemId));

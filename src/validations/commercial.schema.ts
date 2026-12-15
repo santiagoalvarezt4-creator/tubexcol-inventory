@@ -1,14 +1,7 @@
 import { z } from "zod";
 import { SaleOrderStatus } from "../generated/prisma/enums";
 import { positiveDecimal3Schema } from "./raw-material.schema";
-
-function emptyToUndefined(value: unknown): unknown {
-  if (typeof value === "string") {
-    const trimmed = value.trim();
-    return trimmed.length === 0 ? undefined : trimmed;
-  }
-  return value;
-}
+import { emptyToUndefinedSanitized, sanitizeTextInput } from "./sanitize";
 
 function normalizeDecimalInput(value: unknown): unknown {
   if (typeof value === "string") {
@@ -18,7 +11,7 @@ function normalizeDecimalInput(value: unknown): unknown {
 }
 
 const optionalNotesSchema = z.preprocess(
-  emptyToUndefined,
+  emptyToUndefinedSanitized,
   z
     .string()
     .max(500, { error: "Las observaciones no pueden superar 500 caracteres." })
@@ -26,7 +19,7 @@ const optionalNotesSchema = z.preprocess(
 );
 
 const optionalCommitmentDateSchema = z.preprocess(
-  emptyToUndefined,
+  emptyToUndefinedSanitized,
   z
     .string()
     .refine(
@@ -93,6 +86,7 @@ export const createSaleOrderSchema = z.object({
   items: z
     .array(saleOrderLineInputSchema)
     .min(1, { error: "Agrega al menos un producto a la orden de venta." })
+    .max(50, { error: "Máximo 50 líneas por orden de venta." })
     .refine(
       (lines) => {
         const uniqueIds = new Set(lines.map((line) => line.itemId));
@@ -126,13 +120,15 @@ export const registerSaleReturnSchema = z.object({
   quantityReturned: positiveDecimal3Schema,
   locationId: z.uuid({ error: "Selecciona la bodega de reingreso." }),
   isDefective: z.boolean().default(false),
-  notes: z
-    .string({ error: "Debes indicar el motivo de la devolución." })
-    .trim()
-    .min(5, {
-      error: "Describe el motivo de la devolución (mínimo 5 caracteres).",
-    })
-    .max(500, { error: "El motivo no puede superar 500 caracteres." }),
+  notes: z.preprocess(
+    sanitizeTextInput,
+    z
+      .string({ error: "Debes indicar el motivo de la devolución." })
+      .min(5, {
+        error: "Describe el motivo de la devolución (mínimo 5 caracteres).",
+      })
+      .max(500, { error: "El motivo no puede superar 500 caracteres." })
+  ),
 });
 
 export type RegisterSaleReturnInput = z.infer<typeof registerSaleReturnSchema>;

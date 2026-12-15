@@ -21,8 +21,7 @@ export function verifyWorldOfficeSyncToken(
     return {
       ok: false,
       status: 503,
-      error:
-        "Integración World Office no configurada en el servidor (WORLD_OFFICE_SYNC_TOKEN).",
+      error: "Servicio de sincronización no disponible.",
     };
   }
 
@@ -31,7 +30,7 @@ export function verifyWorldOfficeSyncToken(
     return {
       ok: false,
       status: 401,
-      error: "Falta el encabezado x-wo-sync-token.",
+      error: "No autorizado.",
     };
   }
 
@@ -45,7 +44,7 @@ export function verifyWorldOfficeSyncToken(
     return {
       ok: false,
       status: 401,
-      error: "Token x-wo-sync-token inválido.",
+      error: "No autorizado.",
     };
   }
 

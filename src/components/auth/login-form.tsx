@@ -74,6 +74,10 @@ const DEMO_ACCOUNTS: readonly DemoAccount[] = [
 
 const INITIAL_STATE: LoginActionState = {};
 
+const SHOW_DEMO_ACCOUNTS =
+  process.env.NODE_ENV !== "production" ||
+  process.env.NEXT_PUBLIC_ENABLE_DEMO_ACCOUNTS === "true";
+
 export interface LoginFormProps {
   readonly sessionExpired?: boolean;
 }
@@ -222,27 +226,29 @@ export function LoginForm({
         </Button>
       </form>
 
-      <div className="border-t border-slate-200 pt-5">
-        <Select
-          value={selectedDemoRole}
-          onValueChange={handleSelectDemoRole}
-          disabled={isPending}
-        >
-          <SelectTrigger
-            aria-label="Acceso rápido de demostración"
-            className="h-9 w-full border-slate-200 bg-white text-xs text-slate-500"
+      {SHOW_DEMO_ACCOUNTS ? (
+        <div className="border-t border-slate-200 pt-5">
+          <Select
+            value={selectedDemoRole}
+            onValueChange={handleSelectDemoRole}
+            disabled={isPending}
           >
-            <SelectValue placeholder="Acceso rápido de demostración..." />
-          </SelectTrigger>
-          <SelectContent>
-            {DEMO_ACCOUNTS.map((account) => (
-              <SelectItem key={account.roleLabel} value={account.roleLabel}>
-                {account.label}
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
-      </div>
+            <SelectTrigger
+              aria-label="Acceso rápido de demostración"
+              className="h-9 w-full border-slate-200 bg-white text-xs text-slate-500"
+            >
+              <SelectValue placeholder="Acceso rápido de demostración..." />
+            </SelectTrigger>
+            <SelectContent>
+              {DEMO_ACCOUNTS.map((account) => (
+                <SelectItem key={account.roleLabel} value={account.roleLabel}>
+                  {account.label}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        </div>
+      ) : null}
     </div>
   );
 }

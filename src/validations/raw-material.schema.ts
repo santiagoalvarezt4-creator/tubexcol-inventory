@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { ItemType, ReceiptStatus, UnitType } from "../generated/prisma/enums";
+import { emptyToUndefinedSanitized, sanitizeTextInput } from "./sanitize";
 
 export const RAW_MATERIAL_ITEM_TYPES: readonly ItemType[] = [
   ItemType.MATERIA_PRIMA,
@@ -7,14 +8,6 @@ export const RAW_MATERIAL_ITEM_TYPES: readonly ItemType[] = [
   ItemType.COMPUESTO,
   ItemType.SCRAP,
 ];
-
-function emptyToUndefined(value: unknown): unknown {
-  if (typeof value === "string") {
-    const trimmed = value.trim();
-    return trimmed.length === 0 ? undefined : trimmed;
-  }
-  return value;
-}
 
 function normalizeDecimalInput(value: unknown): unknown {
   if (typeof value === "string") {
@@ -25,7 +18,7 @@ function normalizeDecimalInput(value: unknown): unknown {
 
 const optionalTrimmedString = (maxLength: number, label: string) =>
   z.preprocess(
-    emptyToUndefined,
+    emptyToUndefinedSanitized,
     z
       .string()
       .max(maxLength, {
@@ -83,7 +76,7 @@ export const createRawMaterialReceiptSchema = z.object({
   quantity: positiveDecimal3Schema,
   referenceDoc: optionalTrimmedString(60, "El documento o remisión"),
   initialStatus: z.preprocess(
-    emptyToUndefined,
+    emptyToUndefinedSanitized,
     z
       .enum([
         ReceiptStatus.PENDIENTE_LOGISTICA,
@@ -103,17 +96,17 @@ export const advanceReceiptStepSchema = z.discriminatedUnion("stepAction", [
     stepAction: z.literal("CONFIRM_LOGISTICS"),
     receiptId: z.uuid({ error: "Recepción inválida." }),
     verifiedQuantity: z.preprocess(
-      emptyToUndefined,
+      emptyToUndefinedSanitized,
       positiveDecimal3Schema.optional()
     ),
-    notes: optionalTrimmedString(400, "Las observaciones de báscula"),
+    notes: optionalTrimmedString(400, "Las observaciones"),
   }),
   z.object({
     stepAction: z.literal("APPROVE_ACCOUNTING"),
     receiptId: z.uuid({ error: "Recepción inválida." }),
     unitCost: positiveCurrencySchema,
     locationId: z.preprocess(
-      emptyToUndefined,
+      emptyToUndefinedSanitized,
       z
         .uuid({ error: "Selecciona una ubicación de almacén válida." })
         .optional()
@@ -124,15 +117,17 @@ export const advanceReceiptStepSchema = z.discriminatedUnion("stepAction", [
   z.object({
     stepAction: z.literal("REJECT"),
     receiptId: z.uuid({ error: "Recepción inválida." }),
-    rejectionReason: z
-      .string({ error: "Debes indicar el motivo del rechazo." })
-      .trim()
-      .min(5, {
-        error: "Describe el motivo del rechazo (mínimo 5 caracteres).",
-      })
-      .max(400, {
-        error: "El motivo del rechazo no puede superar 400 caracteres.",
-      }),
+    rejectionReason: z.preprocess(
+      sanitizeTextInput,
+      z
+        .string({ error: "Debes indicar el motivo del rechazo." })
+        .min(5, {
+          error: "Describe el motivo del rechazo (mínimo 5 caracteres).",
+        })
+        .max(400, {
+          error: "El motivo del rechazo no puede superar 400 caracteres.",
+        })
+    ),
   }),
 ]);
 

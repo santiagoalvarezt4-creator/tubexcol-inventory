@@ -1,13 +1,6 @@
 import { z } from "zod";
 import { UnitType } from "../generated/prisma/enums";
-
-function emptyToUndefined(value: unknown): unknown {
-  if (typeof value === "string") {
-    const trimmed = value.trim();
-    return trimmed.length === 0 ? undefined : trimmed;
-  }
-  return value;
-}
+import { emptyToUndefinedSanitized, sanitizeTextInput } from "./sanitize";
 
 function normalizeDecimalInput(value: unknown): unknown {
   if (typeof value === "string") {
@@ -30,7 +23,7 @@ export const manualAdjustmentSchema = z.object({
   locationId: z.uuid({ error: "Selecciona la bodega del conteo físico." }),
   countedStock: nonNegativeDecimal3Schema,
   referenceDoc: z.preprocess(
-    emptyToUndefined,
+    emptyToUndefinedSanitized,
     z
       .string()
       .max(60, {
@@ -38,16 +31,18 @@ export const manualAdjustmentSchema = z.object({
       })
       .optional()
   ),
-  notes: z
-    .string({ error: "Debes justificar el motivo del ajuste físico." })
-    .trim()
-    .min(5, {
-      error:
-        "Describe el motivo del ajuste de auditoría (mínimo 5 caracteres).",
-    })
-    .max(500, {
-      error: "La justificación no puede superar 500 caracteres.",
-    }),
+  notes: z.preprocess(
+    sanitizeTextInput,
+    z
+      .string({ error: "Debes justificar el motivo del ajuste físico." })
+      .min(5, {
+        error:
+          "Describe el motivo del ajuste de auditoría (mínimo 5 caracteres).",
+      })
+      .max(500, {
+        error: "La justificación no puede superar 500 caracteres.",
+      })
+  ),
 });
 
 export type ManualAdjustmentInput = z.infer<typeof manualAdjustmentSchema>;

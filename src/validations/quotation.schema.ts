@@ -1,13 +1,6 @@
 import { z } from "zod";
 import { QuotationStatus } from "../generated/prisma/enums";
-
-function emptyToUndefined(value: unknown): unknown {
-  if (typeof value === "string") {
-    const trimmed = value.trim();
-    return trimmed.length === 0 ? undefined : trimmed;
-  }
-  return value;
-}
+import { emptyToUndefinedSanitized } from "./sanitize";
 
 function normalizeDecimalInput(value: unknown): unknown {
   if (typeof value === "string") {
@@ -17,7 +10,7 @@ function normalizeDecimalInput(value: unknown): unknown {
 }
 
 const optionalDateStringSchema = z.preprocess(
-  emptyToUndefined,
+  emptyToUndefinedSanitized,
   z
     .string()
     .regex(/^\d{4}-\d{2}-\d{2}$/, {
@@ -27,7 +20,7 @@ const optionalDateStringSchema = z.preprocess(
 );
 
 const optionalNotesSchema = z.preprocess(
-  emptyToUndefined,
+  emptyToUndefinedSanitized,
   z
     .string()
     .max(500, {

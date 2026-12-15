@@ -198,11 +198,11 @@ export function ProductionPanel({
     readonly label: string;
     readonly count: number;
   }[] = [
-      { key: "ALL", label: "Todas", count: counts.all },
-      { key: "EN_PROCESO", label: "En Curso", count: counts.inProgress },
-      { key: "PROGRAMADA", label: "Programadas", count: counts.scheduled },
-      { key: "FINALIZADA", label: "Finalizadas", count: counts.finished },
-    ];
+    { key: "ALL", label: "Todas", count: counts.all },
+    { key: "EN_PROCESO", label: "En Curso", count: counts.inProgress },
+    { key: "PROGRAMADA", label: "Programadas", count: counts.scheduled },
+    { key: "FINALIZADA", label: "Finalizadas", count: counts.finished },
+  ];
 
   return (
     <div className="space-y-6">
@@ -491,7 +491,7 @@ export function ProductionPanel({
 
                     <TableCell className="px-4 py-3.5 text-right align-top">
                       {order.status === ProductionOrderStatus.PROGRAMADA &&
-                        canReportShift ? (
+                      canReportShift ? (
                         <div className="flex flex-col items-end gap-1">
                           <Button
                             type="button"

@@ -10,7 +10,11 @@ import {
   WorldOfficeDocType,
 } from "../../generated/prisma/client";
 import { formatDecimalQuantity } from "../format";
-import { enqueueWorldOfficeSyncRecord } from "../integrations/world-office";
+import {
+  enqueueWorldOfficeSyncRecord,
+  getWorldOfficeConfig,
+  normalizeWorldOfficeThirdPartyId,
+} from "../integrations/world-office";
 import { UNIT_TYPE_SHORT } from "../inventory/constants";
 import { isValidQuantityForUnit } from "../../validations/raw-material.schema";
 
@@ -552,19 +556,30 @@ export async function executeCreateSaleOrderInTx(
     });
   }
 
+  const woConfig = getWorldOfficeConfig();
+  const normalizedClientNit = normalizeWorldOfficeThirdPartyId(
+    params.client.documentNit
+  );
+
   await enqueueWorldOfficeSyncRecord(tx, {
     documentType: WorldOfficeDocType.VENTA,
     referenceCode: saleOrder.saleCode,
     payload: {
       documentType: WorldOfficeDocType.VENTA,
       saleCode: saleOrder.saleCode,
+      docExterno: saleOrder.saleCode,
       sourceQuotationCode: params.sourceQuotationCode ?? null,
       status: saleOrder.status,
-      clientNit: params.client.documentNit,
+      terceroId: normalizedClientNit || null,
+      clientNit: normalizedClientNit || null,
       clientName: params.client.name,
+      bodega: woConfig.defaultWarehouse,
       totalCop: totalSaleCop.toFixed(2),
       createdProductionOrders: [...createdProductionOrders],
-      items: woItems,
+      items: woItems.map((line) => ({
+        ...line,
+        bodega: woConfig.defaultWarehouse,
+      })),
     },
   });
 

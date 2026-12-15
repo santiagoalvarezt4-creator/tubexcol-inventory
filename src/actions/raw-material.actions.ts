@@ -17,7 +17,13 @@ import {
   getCurrentUser,
   requirePermission,
 } from "../lib/auth/session";
-import { enqueueWorldOfficeSyncRecord } from "../lib/integrations/world-office";
+import {
+  enqueueWorldOfficeSyncRecord,
+  extractWorldOfficeExternalDoc,
+  formatWorldOfficeMonthlyPrefix,
+  getWorldOfficeConfig,
+  normalizeWorldOfficeThirdPartyId,
+} from "../lib/integrations/world-office";
 import { prisma } from "../lib/prisma";
 import {
   advanceReceiptStepSchema,
@@ -449,6 +455,13 @@ export async function advanceReceiptStepAction(
           select: { name: true, documentNit: true },
         });
         const totalCostCop = verifiedUnitCost.mul(receiptQty);
+        const woConfig = getWorldOfficeConfig();
+        const normalizedSupplierNit = normalizeWorldOfficeThirdPartyId(
+          supplier?.documentNit
+        );
+        const externalDocRef =
+          input.invoiceRef?.trim() ||
+          extractWorldOfficeExternalDoc(receipt.notes, receipt.receipt_code);
 
         await enqueueWorldOfficeSyncRecord(tx, {
           documentType: WorldOfficeDocType.COMPRA_MP,
@@ -456,14 +469,20 @@ export async function advanceReceiptStepAction(
           payload: {
             documentType: WorldOfficeDocType.COMPRA_MP,
             receiptCode: receipt.receipt_code,
+            docExterno: externalDocRef,
             invoiceRef: input.invoiceRef ?? null,
-            supplierNit: supplier?.documentNit ?? null,
+            prefijoMensual: formatWorldOfficeMonthlyPrefix(new Date()),
+            terceroId: normalizedSupplierNit || null,
+            supplierNit: normalizedSupplierNit || null,
             supplierName: supplier?.name ?? "Proveedor",
             itemSku: lockedItem.sku,
             quantity: receiptQty.toFixed(3),
             unitCostCop: verifiedUnitCost.toFixed(2),
             totalCop: totalCostCop.toFixed(2),
+            lote: createdLot.lotBarcode,
+            lotCode: createdLot.lotBarcode,
             lotBarcode: createdLot.lotBarcode,
+            bodega: woConfig.defaultWarehouse,
             locationName: resolvedLocation.name,
             validatedBy: sessionUser.name,
           },

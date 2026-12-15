@@ -44,6 +44,13 @@ import {
   formatInteger,
 } from "@/lib/format";
 import {
+  DEFAULT_WORLD_OFFICE_CONFIG,
+  extractWorldOfficeExternalDoc,
+  normalizeWorldOfficeThirdPartyId,
+  resolveWorldOfficeMetaForMovement,
+  type WorldOfficeRuntimeConfig,
+} from "@/lib/integrations/world-office-format";
+import {
   MOVEMENT_TYPE_LABELS,
   THIRD_PARTY_TYPE_LABELS,
   UNIT_TYPE_SHORT,
@@ -56,6 +63,7 @@ import type {
 
 export interface KardexTableProps {
   readonly data: KardexPageData;
+  readonly worldOfficeConfig?: WorldOfficeRuntimeConfig;
   readonly canRegisterAdjustment: boolean;
   readonly canExportWorldOffice?: boolean;
 }
@@ -166,16 +174,22 @@ function isCostAwareMovement(
 }
 
 function buildWorldOfficeCsvContent(
-  rows: readonly KardexMovementRow[]
+  rows: readonly KardexMovementRow[],
+  config: WorldOfficeRuntimeConfig
 ): string {
   const headers = [
-    "Tipo_Documento",
+    "Documento",
+    "Prefijo",
+    "Prefijo_Mensual",
     "Consecutivo",
+    "Doc_Externo",
     "Fecha",
-    "Tercero_NIT_Nombre",
+    "Tercero_ID",
+    "Tercero_Nombre",
     "Codigo_Producto_SKU",
     "Descripcion_Producto",
     "Bodega",
+    "Lote",
     "Cantidad",
     "Costo_Valor_Unitario_COP",
     "Total_COP",
@@ -186,6 +200,11 @@ function buildWorldOfficeCsvContent(
 
   for (const row of rows) {
     const delta = getDeltaInfo(row);
+    const woMeta = resolveWorldOfficeMetaForMovement(
+      row.type,
+      row.createdAtIso,
+      config
+    );
     const consecutive =
       row.referenceDoc ??
       row.saleOrder?.saleCode ??
@@ -193,9 +212,15 @@ function buildWorldOfficeCsvContent(
       row.lot?.lotBarcode ??
       row.id.slice(0, 8).toUpperCase();
 
-    const thirdPartyLabel = row.thirdParty
-      ? `${row.thirdParty.documentNit ? `${row.thirdParty.documentNit} - ` : ""}${row.thirdParty.name}`
-      : "TUBEXCOL PLANTA INTERNA";
+    const externalDoc =
+      row.type === MovementType.ENTRADA_MP
+        ? extractWorldOfficeExternalDoc(row.notes, consecutive)
+        : consecutive;
+
+    const thirdPartyId = normalizeWorldOfficeThirdPartyId(
+      row.thirdParty?.documentNit
+    );
+    const thirdPartyName = row.thirdParty?.name ?? config.companyName;
 
     const signedQty = `${delta.prefix}${row.quantity.replace(".", ",")}`;
     const unitCop = isCostAwareMovement(row)
@@ -206,13 +231,18 @@ function buildWorldOfficeCsvContent(
       : "0,00";
 
     const cells = [
-      row.type,
+      woMeta.documento,
+      woMeta.prefijo,
+      woMeta.prefijoMensual,
       consecutive,
+      externalDoc,
       COLOMBIA_DDMMYYYY_FORMATTER.format(new Date(row.createdAtIso)),
-      thirdPartyLabel,
+      thirdPartyId,
+      thirdPartyName,
       row.item.sku,
       row.item.name,
-      row.location.name,
+      woMeta.bodega,
+      row.lot?.lotBarcode ?? "",
       signedQty,
       unitCop,
       totalCop,
@@ -226,6 +256,7 @@ function buildWorldOfficeCsvContent(
 
 export function KardexTable({
   data,
+  worldOfficeConfig = DEFAULT_WORLD_OFFICE_CONFIG,
   canRegisterAdjustment,
   canExportWorldOffice = false,
 }: KardexTableProps): ReactElement {
@@ -309,7 +340,10 @@ export function KardexTable({
       return;
     }
 
-    const csv = buildWorldOfficeCsvContent(filteredMovements);
+    const csv = buildWorldOfficeCsvContent(
+      filteredMovements,
+      worldOfficeConfig
+    );
     const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
     const url = URL.createObjectURL(blob);
     const today = new Intl.DateTimeFormat("en-CA", {

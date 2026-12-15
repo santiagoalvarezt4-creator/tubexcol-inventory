@@ -23,7 +23,11 @@ import {
   resolveSaleLocationIdInTx,
   SaleOrderTxError,
 } from "../lib/commercial/sale-order-tx";
-import { enqueueWorldOfficeSyncRecord } from "../lib/integrations/world-office";
+import {
+  enqueueWorldOfficeSyncRecord,
+  getWorldOfficeConfig,
+  normalizeWorldOfficeThirdPartyId,
+} from "../lib/integrations/world-office";
 import { prisma } from "../lib/prisma";
 import {
   advanceSaleStatusSchema,
@@ -531,6 +535,10 @@ export async function registerSaleReturnAction(
         where: { id: order.client_id },
         select: { name: true, documentNit: true },
       });
+      const woConfig = getWorldOfficeConfig();
+      const normalizedClientNit = normalizeWorldOfficeThirdPartyId(
+        clientInfo?.documentNit
+      );
 
       await enqueueWorldOfficeSyncRecord(tx, {
         documentType: WorldOfficeDocType.DEVOLUCION,
@@ -538,12 +546,17 @@ export async function registerSaleReturnAction(
         payload: {
           documentType: WorldOfficeDocType.DEVOLUCION,
           saleCode: order.sale_code,
-          clientNit: clientInfo?.documentNit ?? null,
+          docExterno: order.sale_code,
+          terceroId: normalizedClientNit || null,
+          clientNit: normalizedClientNit || null,
           clientName: clientInfo?.name ?? "Cliente",
           itemSku: lockedItem.sku,
           itemName: lockedItem.name,
           quantityReturned: returnQty.toFixed(3),
           isDefective: input.isDefective,
+          bodega: woConfig.defaultWarehouse,
+          lote: returnLot.lotBarcode,
+          lotCode: returnLot.lotBarcode,
           returnLotBarcode: returnLot.lotBarcode,
           locationName: location.name,
           reason: input.notes,

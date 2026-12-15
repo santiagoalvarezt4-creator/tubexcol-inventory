@@ -11,6 +11,7 @@ import {
   subjectHasPermission,
 } from "@/lib/auth/roles";
 import { getCurrentUser } from "@/lib/auth/session";
+import { getWorldOfficeConfig } from "@/lib/integrations/world-office";
 import { getKardexPageData } from "@/lib/queries/kardex.queries";
 import {
   getManagerialReportsData,
@@ -80,6 +81,8 @@ async function KardexPageContent({
     canViewReports ? getManagerialReportsData(user) : Promise.resolve(null),
   ]);
 
+  const worldOfficeConfig = getWorldOfficeConfig();
+
   const defaultTab: KardexWorkspaceTab =
     user.role === Role.PRODUCCION && !subjectHasPermission(user, "KARDEX_VER")
       ? "REPORTS"
@@ -90,6 +93,7 @@ async function KardexPageContent({
       <KardexWorkspace
         kardexData={kardexData}
         worldOfficeData={worldOfficeData}
+        worldOfficeConfig={worldOfficeConfig}
         reportsData={reportsData}
         canRegisterAdjustment={canRegisterAdjustment}
         canExportWorldOffice={canExportWorldOffice}

@@ -12,7 +12,10 @@ import {
   WorldOfficeDocType,
 } from "../generated/prisma/client";
 import { AuthError, requirePermission } from "../lib/auth/session";
-import { enqueueWorldOfficeSyncRecord } from "../lib/integrations/world-office";
+import {
+  enqueueWorldOfficeSyncRecord,
+  getWorldOfficeConfig,
+} from "../lib/integrations/world-office";
 import { prisma } from "../lib/prisma";
 import {
   completeProductionOrderSchema,
@@ -835,6 +838,8 @@ export async function completeProductionOrderAction(
         select: { code: true },
       });
 
+      const woConfig = getWorldOfficeConfig();
+
       await enqueueWorldOfficeSyncRecord(tx, {
         documentType: WorldOfficeDocType.PRODUCCION,
         referenceCode: order.order_code,
@@ -847,6 +852,9 @@ export async function completeProductionOrderAction(
           itemName: outputItem.name,
           producedQuantity: producedDecimal.toFixed(3),
           scrapQuantityKg: scrapDecimal.toFixed(3),
+          bodega: woConfig.defaultWarehouse,
+          lote: finishedLot.lotBarcode,
+          lotCode: finishedLot.lotBarcode,
           finishedLotBarcode: finishedLot.lotBarcode,
           scrapLotBarcode,
           consumptions: ingredientConsumptions.map((c) => ({

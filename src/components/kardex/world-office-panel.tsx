@@ -29,14 +29,11 @@ import {
   WorldOfficeSyncStatus,
 } from "@/generated/prisma/enums";
 import { formatColombiaDateTime, formatInteger } from "@/lib/format";
+import {
+  DEFAULT_WORLD_OFFICE_CONFIG,
+  type WorldOfficeRuntimeConfig,
+} from "@/lib/integrations/world-office-format";
 import type { WorldOfficeSyncData } from "@/lib/queries/reports.queries";
-
-const DOC_TYPE_LABELS: Readonly<Record<WorldOfficeDocType, string>> = {
-  [WorldOfficeDocType.COMPRA_MP]: "Compra MP",
-  [WorldOfficeDocType.PRODUCCION]: "Producción",
-  [WorldOfficeDocType.VENTA]: "Venta",
-  [WorldOfficeDocType.DEVOLUCION]: "Devolución",
-};
 
 const SYNC_STATUS_BADGE: Readonly<
   Record<
@@ -60,10 +57,12 @@ const SYNC_STATUS_BADGE: Readonly<
 
 export interface WorldOfficePanelProps {
   readonly data: WorldOfficeSyncData;
+  readonly config?: WorldOfficeRuntimeConfig;
 }
 
 export function WorldOfficePanel({
   data,
+  config = DEFAULT_WORLD_OFFICE_CONFIG,
 }: WorldOfficePanelProps): ReactElement {
   const router = useRouter();
   const [statusFilter, setStatusFilter] = useState<
@@ -112,8 +111,14 @@ export function WorldOfficePanel({
           Puente Contable World Office (Cola Automática)
         </h2>
         <p className="text-xs text-slate-500">
-          Cada compra de MP aprobada, cierre de producción, venta y devolución
-          se encola automáticamente para el agente local de oficina.
+          Parametrizado para {config.companyName} · Bodega{" "}
+          <span className="font-medium text-slate-700">
+            {config.defaultWarehouse}
+          </span>{" "}
+          ({config.prefixes[WorldOfficeDocType.COMPRA_MP]} /{" "}
+          {config.prefixes[WorldOfficeDocType.PRODUCCION]} /{" "}
+          {config.prefixes[WorldOfficeDocType.VENTA]} /{" "}
+          {config.prefixes[WorldOfficeDocType.DEVOLUCION]}).
         </p>
       </div>
 
@@ -231,7 +236,8 @@ export function WorldOfficePanel({
                         {record.referenceCode}
                       </p>
                       <p className="text-[11px] text-slate-500">
-                        {DOC_TYPE_LABELS[record.documentType]}
+                        {config.documents[record.documentType]} (
+                        {config.prefixes[record.documentType]})
                       </p>
                     </TableCell>
                     <TableCell className="max-w-sm px-4 py-3 align-top text-xs whitespace-normal text-slate-700">

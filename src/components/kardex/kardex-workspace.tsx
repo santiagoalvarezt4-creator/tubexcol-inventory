@@ -5,6 +5,10 @@ import { ArrowLeftRight, BarChart3, Cable } from "lucide-react";
 import { KardexTable } from "@/components/kardex/kardex-table";
 import { ManagerialReportsPanel } from "@/components/kardex/managerial-reports-panel";
 import { WorldOfficePanel } from "@/components/kardex/world-office-panel";
+import {
+  DEFAULT_WORLD_OFFICE_CONFIG,
+  type WorldOfficeRuntimeConfig,
+} from "@/lib/integrations/world-office-format";
 import type { KardexPageData } from "@/lib/queries/kardex.queries";
 import type {
   ManagerialReportsData,
@@ -17,6 +21,7 @@ export type KardexWorkspaceTab = "MOVEMENTS" | "WORLD_OFFICE" | "REPORTS";
 export interface KardexWorkspaceProps {
   readonly kardexData: KardexPageData;
   readonly worldOfficeData: WorldOfficeSyncData | null;
+  readonly worldOfficeConfig?: WorldOfficeRuntimeConfig;
   readonly reportsData: ManagerialReportsData | null;
   readonly canRegisterAdjustment: boolean;
   readonly canExportWorldOffice: boolean;
@@ -26,6 +31,7 @@ export interface KardexWorkspaceProps {
 export function KardexWorkspace({
   kardexData,
   worldOfficeData,
+  worldOfficeConfig = DEFAULT_WORLD_OFFICE_CONFIG,
   reportsData,
   canRegisterAdjustment,
   canExportWorldOffice,
@@ -120,12 +126,13 @@ export function KardexWorkspace({
       ) : null}
 
       {activeTab === "WORLD_OFFICE" && worldOfficeData ? (
-        <WorldOfficePanel data={worldOfficeData} />
+        <WorldOfficePanel data={worldOfficeData} config={worldOfficeConfig} />
       ) : activeTab === "REPORTS" && reportsData ? (
         <ManagerialReportsPanel data={reportsData} />
       ) : (
         <KardexTable
           data={kardexData}
+          worldOfficeConfig={worldOfficeConfig}
           canRegisterAdjustment={canRegisterAdjustment}
           canExportWorldOffice={canExportWorldOffice}
         />

@@ -50,11 +50,28 @@ function summarizePayload(rawPayload: unknown): string {
   if (typeof obj.clientName === "string") {
     parts.push(obj.clientName);
   }
+  if (typeof obj.docExterno === "string" && obj.docExterno.trim().length > 0) {
+    parts.push(`Ext: ${obj.docExterno.trim()}`);
+  }
   if (typeof obj.itemSku === "string") {
     parts.push(obj.itemSku);
   }
+  const lotCode =
+    typeof obj.lote === "string"
+      ? obj.lote
+      : typeof obj.lotCode === "string"
+        ? obj.lotCode
+        : typeof obj.finishedLotBarcode === "string"
+          ? obj.finishedLotBarcode
+          : null;
+  if (lotCode) {
+    parts.push(`Lote ${lotCode}`);
+  }
   if (typeof obj.machineCode === "string") {
     parts.push(obj.machineCode);
+  }
+  if (typeof obj.bodega === "string") {
+    parts.push(`Bod. ${obj.bodega}`);
   }
   if (typeof obj.totalCop === "string") {
     parts.push(`$${obj.totalCop} COP`);

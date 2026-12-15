@@ -18,7 +18,11 @@ import {
   requirePermission,
 } from "../lib/auth/session";
 import { generateNextSaleCodeInTx } from "../lib/commercial/sale-order-tx";
-import { enqueueWorldOfficeSyncRecord } from "../lib/integrations/world-office";
+import {
+  enqueueWorldOfficeSyncRecord,
+  getWorldOfficeConfig,
+  normalizeWorldOfficeThirdPartyId,
+} from "../lib/integrations/world-office";
 import { prisma } from "../lib/prisma";
 import {
   createReservationSchema,
@@ -393,7 +397,7 @@ export async function manageReservationAction(
 
       const client = await tx.thirdParty.findUniqueOrThrow({
         where: { id: reservation.client_id },
-        select: { id: true, name: true },
+        select: { id: true, name: true, documentNit: true },
       });
 
       if (input.action === "CANCELAR") {
@@ -533,20 +537,30 @@ export async function manageReservationAction(
         },
       });
 
+      const woConfig = getWorldOfficeConfig();
+      const normalizedClientNit = normalizeWorldOfficeThirdPartyId(
+        client.documentNit
+      );
+
       await enqueueWorldOfficeSyncRecord(tx, {
         documentType: WorldOfficeDocType.VENTA,
         referenceCode: saleOrder.saleCode,
         payload: {
           documentType: WorldOfficeDocType.VENTA,
           saleCode: saleOrder.saleCode,
+          docExterno: saleOrder.saleCode,
           sourceReservationCode: reservation.reservation_code,
+          terceroId: normalizedClientNit || null,
+          clientNit: normalizedClientNit || null,
           clientName: client.name,
+          bodega: woConfig.defaultWarehouse,
           items: [
             {
               sku: lockedItem.sku,
               quantitySold: qty.toFixed(3),
               unitPriceCop: "0.00",
               lineTotalCop: "0.00",
+              bodega: woConfig.defaultWarehouse,
             },
           ],
           totalCop: "0.00",

@@ -1,11 +1,13 @@
 #!/usr/bin/env node
 /**
- * Agente Puente Local — Tubexcol ERP <-> World Office (Escritorio / SQL Server)
+ * Agente Puente Local — Tubexcol ERP <-> World Office 9.0.3 (Escritorio / SQL Server)
+ * Base de datos por defecto: `TUBEXCOL S. A. S.` en `DESKTOP-I6IL211\WORLDOF`.
  * Node.js 20+ puro (sin dependencias externas obligatorias).
  *
- * Consulta periódicamente `/api/integrations/world-office/pending`, inserta
- * los comprobantes en la tabla puente de SQL Server / ODBC de World Office
- * y reporta el resultado a `/api/integrations/world-office/ack`.
+ * Consulta periódicamente `/api/integrations/world-office/pending`, normaliza
+ * documentos, prefijos, bodega `Principal`, lotes y NIT/CC sin guiones, inserta
+ * los comprobantes en la tabla puente de SQL Server / ODBC y reporta el resultado
+ * a `/api/integrations/world-office/ack`.
  */
 
 import { execFile } from "node:child_process";
@@ -34,10 +36,9 @@ function loadLocalEnvFile() {
     }
     const key = line.slice(0, eqIndex).trim();
     let value = line.slice(eqIndex + 1).trim();
-    if (
-      (value.startsWith('"') && value.endsWith('"')) ||
-      (value.startsWith("'") && value.endsWith("'"))
-    ) {
+    if (value.startsWith('"') && value.endsWith('"')) {
+      value = value.slice(1, -1).replace(/\\\\/g, "\\");
+    } else if (value.startsWith("'") && value.endsWith("'")) {
       value = value.slice(1, -1);
     }
     if (!(key in process.env)) {
@@ -48,49 +49,169 @@ function loadLocalEnvFile() {
 
 loadLocalEnvFile();
 
+function readEnv(key, fallback) {
+  const val = process.env[key]?.trim();
+  return val && val.length > 0 ? val : fallback;
+}
+
+const SQL_INSTANCE = readEnv(
+  "WO_SQL_INSTANCE",
+  readEnv("WO_SQL_SERVER", "DESKTOP-I6IL211\\WORLDOF")
+).replace(/\\\\/g, "\\");
+const SQL_DATABASE = readEnv("WO_SQL_DATABASE", "TUBEXCOL S. A. S.");
+
 const CONFIG = {
-  apiUrl: (process.env.TUBEXCOL_API_URL ?? "http://localhost:3000").replace(
+  apiUrl: readEnv("TUBEXCOL_API_URL", "http://localhost:3000").replace(
     /\/+$/,
     ""
   ),
-  syncToken: (process.env.WORLD_OFFICE_SYNC_TOKEN ?? "").trim(),
+  syncToken: readEnv("WORLD_OFFICE_SYNC_TOKEN", ""),
   pollIntervalMs: Math.max(
     5000,
-    Number.parseInt(process.env.WO_POLL_INTERVAL_MS ?? "30000", 10) || 30000
+    Number.parseInt(readEnv("WO_POLL_INTERVAL_MS", "30000"), 10) || 30000
   ),
-  executionMode: (process.env.WO_EXECUTION_MODE ?? "DRY_RUN").toUpperCase(),
-  dryRunAck: (process.env.WO_DRY_RUN_ACK ?? "false").toLowerCase() === "true",
-  stagingTable: process.env.WO_STAGING_TABLE ?? "dbo.Tubexcol_WO_Staging",
-  sqlServer: process.env.WO_SQL_SERVER ?? "localhost\\SQLEXPRESS",
-  sqlDatabase: process.env.WO_SQL_DATABASE ?? "WorldOffice",
-  sqlUser: process.env.WO_SQL_USER ?? "",
-  sqlPassword: process.env.WO_SQL_PASSWORD ?? "",
-  odbcConnectionString: process.env.WO_ODBC_CONNECTION_STRING ?? "",
+  executionMode: readEnv("WO_EXECUTION_MODE", "DRY_RUN").toUpperCase(),
+  dryRunAck: readEnv("WO_DRY_RUN_ACK", "false").toLowerCase() === "true",
+  stagingTable: readEnv("WO_STAGING_TABLE", "dbo.Tubexcol_WO_Staging"),
+  sqlInstance: SQL_INSTANCE,
+  sqlDatabase: SQL_DATABASE,
+  sqlUser: readEnv("WO_SQL_USER", ""),
+  sqlPassword: readEnv("WO_SQL_PASSWORD", ""),
+  odbcConnectionString: readEnv(
+    "WO_ODBC_CONNECTION_STRING",
+    `Driver={ODBC Driver 17 for SQL Server};Server=${SQL_INSTANCE};Database=${SQL_DATABASE};Trusted_Connection=Yes;`
+  ),
+  defaultWarehouse: readEnv("WO_DEFAULT_WAREHOUSE", "Principal"),
+  docs: {
+    COMPRA_MP: readEnv("WO_DOC_COMPRA", "Factura de Compra"),
+    PRODUCCION: readEnv("WO_DOC_PRODUCCION", "Ajuste a Inventario"),
+    VENTA: readEnv("WO_DOC_VENTA", "Factura de Venta"),
+    DEVOLUCION: readEnv("WO_DOC_DEVOLUCION", "Devolución de Clientes"),
+  },
+  prefixes: {
+    COMPRA_MP: readEnv("WO_PREFIX_COMPRA", "FC"),
+    PRODUCCION: readEnv("WO_PREFIX_PRODUCCION", "AJI"),
+    VENTA: readEnv("WO_PREFIX_VENTA", "FV"),
+    DEVOLUCION: readEnv("WO_PREFIX_DEVOLUCION", "DC"),
+  },
 };
 
 const SAFE_TABLE_PATTERN = /^[A-Za-z0-9_[\].]+$/;
+const SPANISH_MONTH_CODES = [
+  "ENE",
+  "FEB",
+  "MAR",
+  "ABR",
+  "MAY",
+  "JUN",
+  "JUL",
+  "AGO",
+  "SEP",
+  "OCT",
+  "NOV",
+  "DIC",
+];
+
+const COLOMBIA_YM_FORMATTER = new Intl.DateTimeFormat("en-CA", {
+  timeZone: "America/Bogota",
+  year: "numeric",
+  month: "2-digit",
+});
 
 function sanitizeSqlLiteral(value) {
   return String(value ?? "").replace(/'/g, "''");
 }
 
-function buildExternalDocNumber(record) {
-  const prefixByType = {
-    COMPRA_MP: "WO-CMP",
-    PRODUCCION: "WO-PRD",
-    VENTA: "WO-VTA",
-    DEVOLUCION: "WO-DEV",
-  };
-  const prefix = prefixByType[record.documentType] ?? "WO-DOC";
-  return `${prefix}-${record.referenceCode}`;
+function normalizeWorldOfficeThirdPartyId(taxId) {
+  if (typeof taxId !== "string" || !taxId.trim()) {
+    return "";
+  }
+  return taxId
+    .trim()
+    .replace(/^NIT[:\s]*/i, "")
+    .replace(/[\s.-]+/g, "");
 }
 
-async function insertViaSqlcmd(record, externalDocNumber) {
+function formatWorldOfficeMonthlyPrefix(dateInput) {
+  const date = dateInput ? new Date(dateInput) : new Date();
+  const safeDate = Number.isNaN(date.getTime()) ? new Date() : date;
+  const parts = COLOMBIA_YM_FORMATTER.formatToParts(safeDate);
+  const yearStr = parts.find((p) => p.type === "year")?.value ?? "2026";
+  const monthStr = parts.find((p) => p.type === "month")?.value ?? "01";
+  const monthIdx = Math.max(0, Math.min(11, Number.parseInt(monthStr, 10) - 1));
+  return `${SPANISH_MONTH_CODES[monthIdx] ?? "ENE"}${yearStr.slice(-2)}`;
+}
+
+function buildExternalDocNumber(record) {
+  const docType = record.documentType;
+  const prefix = CONFIG.prefixes[docType] ?? "WO";
+  if (docType === "COMPRA_MP") {
+    const monthly =
+      typeof record.payload?.woPrefijoMensual === "string" &&
+      record.payload.woPrefijoMensual.trim()
+        ? record.payload.woPrefijoMensual.trim()
+        : formatWorldOfficeMonthlyPrefix(record.createdAt);
+    return `${prefix}-${monthly}-${record.referenceCode}`.slice(0, 60);
+  }
+  return `${prefix}-${record.referenceCode}`.slice(0, 60);
+}
+
+function normalizePayloadForWorldOffice(record) {
+  const raw =
+    record.payload &&
+    typeof record.payload === "object" &&
+    !Array.isArray(record.payload)
+      ? { ...record.payload }
+      : {};
+
+  const docType = record.documentType;
+  const woDocumento = CONFIG.docs[docType] ?? "Documento";
+  const woPrefijo = CONFIG.prefixes[docType] ?? "WO";
+  const woPrefijoMensual =
+    docType === "COMPRA_MP"
+      ? typeof raw.woPrefijoMensual === "string" && raw.woPrefijoMensual.trim()
+        ? raw.woPrefijoMensual.trim()
+        : formatWorldOfficeMonthlyPrefix(record.createdAt)
+      : "";
+
+  const supplierNit = normalizeWorldOfficeThirdPartyId(raw.supplierNit);
+  const clientNit = normalizeWorldOfficeThirdPartyId(raw.clientNit);
+  const terceroId =
+    normalizeWorldOfficeThirdPartyId(raw.terceroId) || supplierNit || clientNit;
+
+  const lotCode =
+    raw.lote ??
+    raw.lotCode ??
+    raw.finishedLotBarcode ??
+    raw.returnLotBarcode ??
+    raw.lotBarcode ??
+    null;
+
+  const docExterno = raw.docExterno ?? raw.invoiceRef ?? record.referenceCode;
+
+  return {
+    ...raw,
+    woEmpresa: CONFIG.sqlDatabase,
+    woDocumento,
+    woPrefijo,
+    ...(woPrefijoMensual
+      ? { woPrefijoMensual, prefijoMensual: woPrefijoMensual }
+      : {}),
+    bodega: CONFIG.defaultWarehouse,
+    docExterno,
+    ...(terceroId ? { terceroId } : {}),
+    ...("supplierNit" in raw ? { supplierNit: supplierNit || null } : {}),
+    ...("clientNit" in raw ? { clientNit: clientNit || null } : {}),
+    ...(lotCode ? { lote: lotCode, lotCode } : {}),
+  };
+}
+
+async function insertViaSqlcmd(record, externalDocNumber, normalizedPayload) {
   if (!SAFE_TABLE_PATTERN.test(CONFIG.stagingTable)) {
     throw new Error("Nombre de tabla WO_STAGING_TABLE inválido.");
   }
 
-  const payloadJson = sanitizeSqlLiteral(JSON.stringify(record.payload ?? {}));
+  const payloadJson = sanitizeSqlLiteral(JSON.stringify(normalizedPayload));
   const sqlQuery = `
 SET NOCOUNT ON;
 IF NOT EXISTS (SELECT 1 FROM ${CONFIG.stagingTable} WHERE ExternalSyncId = '${sanitizeSqlLiteral(record.id)}')
@@ -104,7 +225,7 @@ END;
 
   const args = [
     "-S",
-    CONFIG.sqlServer,
+    CONFIG.sqlInstance,
     "-d",
     CONFIG.sqlDatabase,
     "-b",
@@ -123,7 +244,11 @@ END;
   });
 }
 
-async function insertViaOdbcPowerShell(record, externalDocNumber) {
+async function insertViaOdbcPowerShell(
+  record,
+  externalDocNumber,
+  normalizedPayload
+) {
   if (!CONFIG.odbcConnectionString) {
     throw new Error(
       "WO_ODBC_CONNECTION_STRING es obligatorio en modo ODBC_POWERSHELL."
@@ -165,7 +290,7 @@ try {
         WO_PS_TYPE: String(record.documentType),
         WO_PS_REF: String(record.referenceCode),
         WO_PS_DOC: externalDocNumber,
-        WO_PS_PAYLOAD: JSON.stringify(record.payload ?? {}),
+        WO_PS_PAYLOAD: JSON.stringify(normalizedPayload),
       },
     }
   );
@@ -215,11 +340,15 @@ async function sendAck(payload) {
 }
 
 async function processRecord(record) {
-  const externalDocNumber = buildExternalDocNumber(record);
+  const normalizedPayload = normalizePayloadForWorldOffice(record);
+  const externalDocNumber = buildExternalDocNumber({
+    ...record,
+    payload: normalizedPayload,
+  });
 
   if (CONFIG.executionMode === "DRY_RUN") {
     console.info(
-      `[DRY_RUN] ${record.documentType} ${record.referenceCode} -> ${externalDocNumber}`
+      `[DRY_RUN] ${normalizedPayload.woDocumento} (${externalDocNumber}) · Bodega=${normalizedPayload.bodega}${normalizedPayload.lote ? ` · Lote=${normalizedPayload.lote}` : ""}${normalizedPayload.terceroId ? ` · Tercero=${normalizedPayload.terceroId}` : ""}`
     );
     if (CONFIG.dryRunAck) {
       await sendAck({
@@ -234,9 +363,13 @@ async function processRecord(record) {
 
   try {
     if (CONFIG.executionMode === "SQLCMD") {
-      await insertViaSqlcmd(record, externalDocNumber);
+      await insertViaSqlcmd(record, externalDocNumber, normalizedPayload);
     } else if (CONFIG.executionMode === "ODBC_POWERSHELL") {
-      await insertViaOdbcPowerShell(record, externalDocNumber);
+      await insertViaOdbcPowerShell(
+        record,
+        externalDocNumber,
+        normalizedPayload
+      );
     } else {
       throw new Error(
         `WO_EXECUTION_MODE no soportado: ${CONFIG.executionMode}. Usa DRY_RUN, SQLCMD u ODBC_POWERSHELL.`
@@ -249,7 +382,7 @@ async function processRecord(record) {
       externalDocNumber,
     });
     console.info(
-      `[OK] ${record.documentType} ${record.referenceCode} sincronizado como ${externalDocNumber}`
+      `[OK] ${normalizedPayload.woDocumento} ${record.referenceCode} sincronizado como ${externalDocNumber}`
     );
   } catch (error) {
     const message =
@@ -310,7 +443,7 @@ function main() {
   }
 
   console.info(
-    `Agente Puente World Office iniciado · URL=${CONFIG.apiUrl} · Modo=${CONFIG.executionMode} · Intervalo=${CONFIG.pollIntervalMs}ms`
+    `Agente Puente World Office 9.0.3 iniciado · Instancia=${CONFIG.sqlInstance} · BD=${CONFIG.sqlDatabase} · Bodega=${CONFIG.defaultWarehouse} · Modo=${CONFIG.executionMode} · Intervalo=${CONFIG.pollIntervalMs}ms`
   );
 
   void runPollCycle();

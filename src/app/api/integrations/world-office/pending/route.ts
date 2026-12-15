@@ -1,6 +1,9 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { WorldOfficeSyncStatus } from "@/generated/prisma/enums";
-import { verifyWorldOfficeSyncToken } from "@/lib/integrations/world-office";
+import {
+  enrichWorldOfficePayloadForDelivery,
+  verifyWorldOfficeSyncToken,
+} from "@/lib/integrations/world-office";
 import { prisma } from "@/lib/prisma";
 
 const NO_STORE_HEADERS = {
@@ -41,7 +44,12 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
           id: record.id,
           documentType: record.documentType,
           referenceCode: record.referenceCode,
-          payload: record.payload,
+          payload: enrichWorldOfficePayloadForDelivery(
+            record.documentType,
+            record.referenceCode,
+            record.payload,
+            record.createdAt
+          ),
           status: record.status,
           createdAt: record.createdAt.toISOString(),
         })),

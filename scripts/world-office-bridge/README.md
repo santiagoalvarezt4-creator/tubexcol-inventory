@@ -1,24 +1,40 @@
-# Agente Puente Local — Tubexcol ERP ↔ World Office (Escritorio)
+# Agente Puente Local — Tubexcol ERP ↔ World Office 9.0.3 (`TUBEXCOL S. A. S.`)
 
-Este servicio liviano en **Node.js puro (v20+, sin dependencias npm)** corre en el equipo de contabilidad o servidor local Windows donde reside la base de datos SQL Server de **World Office**.
+Este servicio liviano en **Node.js puro (v20+, sin dependencias npm)** corre en el equipo de contabilidad o servidor local Windows donde reside la instancia SQL Server de **World Office 9.0.3** (`DESKTOP-I6IL211\WORLDOF`, base de datos `TUBEXCOL S. A. S.`).
 
-Cada **30 segundos** consulta la cola contable de Tubexcol ERP (`GET /api/integrations/world-office/pending`), inserta cada documento (`COMPRA_MP`, `PRODUCCION`, `VENTA`, `DEVOLUCION`) en la tabla puente de World Office y confirma el resultado (`POST /api/integrations/world-office/ack`).
+Cada **30 segundos** consulta la cola contable de Tubexcol ERP (`GET /api/integrations/world-office/pending`), asegura la parametrización real de Tubexcol (bodega única `Principal`, prefijos `FC` / `AJI` / `FV` / `DC`, prefijo contable mensual `MMMYY` para compras, `lote` en producción/devoluciones y NIT/CC normalizado sin puntos ni guiones), inserta cada comprobante en la tabla puente de SQL Server y confirma el resultado (`POST /api/integrations/world-office/ack`).
 
 ---
 
-## 1. Requisitos previos en Windows
+## 1. Parametrización real de `TUBEXCOL S. A. S.` (World Office 9.0.3)
+
+| Operación ERP | Documento World Office   | Prefijo                       | Bodega      | Campos clave                                                     |
+| ------------- | ------------------------ | ----------------------------- | ----------- | ---------------------------------------------------------------- |
+| `COMPRA_MP`   | `Factura de Compra`      | `FC` (`+ MMMYY`, ej. `DIC26`) | `Principal` | `docExterno` (factura/remisión), `terceroId` sin guiones, `lote` |
+| `PRODUCCION`  | `Ajuste a Inventario`    | `AJI`                         | `Principal` | `lote` (`LOT-...`), `lotCode`, consumos de receta                |
+| `VENTA`       | `Factura de Venta`       | `FV`                          | `Principal` | `terceroId` sin guiones, ítems vendidos COP                      |
+| `DEVOLUCION`  | `Devolución de Clientes` | `DC`                          | `Principal` | `terceroId` sin guiones, `lote` de reingreso                     |
+
+- **Normalización de terceros:** todo NIT o Cédula se limpia automáticamente eliminando puntos, guiones y espacios (ej. `900.824.397-1` → `9008243971`).
+
+---
+
+## 2. Requisitos previos en Windows
 
 - **Node.js 20 LTS o superior** (`node -v`).
 - Conectividad HTTPS saliente hacia el dominio de **Tubexcol ERP**.
-- Acceso local a la instancia SQL Server de World Office mediante `sqlcmd` o un origen **ODBC Driver for SQL Server**.
+- Acceso local a la instancia `DESKTOP-I6IL211\WORLDOF` mediante `sqlcmd` o **ODBC Driver 17 for SQL Server**.
 
 ---
 
-## 2. Crear la tabla puente en SQL Server (World Office)
+## 3. Crear la tabla puente en SQL Server (`TUBEXCOL S. A. S.`)
 
-Ejecuta una sola vez este script en la base de datos de World Office (SSMS o `sqlcmd`):
+Ejecuta una sola vez este script dentro de la base de datos **`TUBEXCOL S. A. S.`** (SSMS o `sqlcmd`):
 
 ```sql
+USE [TUBEXCOL S. A. S.];
+GO
+
 IF OBJECT_ID('dbo.Tubexcol_WO_Staging', 'U') IS NULL
 BEGIN
   CREATE TABLE dbo.Tubexcol_WO_Staging (
@@ -36,7 +52,7 @@ END;
 
 ---
 
-## 3. Configurar variables de entorno
+## 4. Configurar variables de entorno
 
 Crea el archivo `scripts/world-office-bridge/.env` (este archivo **no** se sube a Git) con el mismo `WORLD_OFFICE_SYNC_TOKEN` configurado en el servidor de Tubexcol ERP:
 
@@ -53,19 +69,30 @@ WO_EXECUTION_MODE="DRY_RUN"
 WO_DRY_RUN_ACK="false"
 WO_STAGING_TABLE="dbo.Tubexcol_WO_Staging"
 
-# Para modo ODBC_POWERSHELL:
-WO_ODBC_CONNECTION_STRING="Driver={ODBC Driver 17 for SQL Server};Server=localhost\SQLEXPRESS;Database=WorldOffice;Trusted_Connection=Yes;"
-
-# Para modo SQLCMD (dejar usuario/clave vacíos para Autenticación de Windows):
-WO_SQL_SERVER="localhost\SQLEXPRESS"
-WO_SQL_DATABASE="WorldOffice"
+# Instancia y base de datos real de World Office 9.0.3 (Tubexcol)
+WO_SQL_INSTANCE="DESKTOP-I6IL211\WORLDOF"
+WO_SQL_DATABASE="TUBEXCOL S. A. S."
 WO_SQL_USER=""
 WO_SQL_PASSWORD=""
+
+# Opcional: cadena ODBC explícita (si se omite, se construye con WO_SQL_INSTANCE y WO_SQL_DATABASE)
+WO_ODBC_CONNECTION_STRING="Driver={ODBC Driver 17 for SQL Server};Server=DESKTOP-I6IL211\WORLDOF;Database=TUBEXCOL S. A. S.;Trusted_Connection=Yes;"
+
+# Parametrización contable Tubexcol S. A. S.
+WO_DEFAULT_WAREHOUSE="Principal"
+WO_DOC_COMPRA="Factura de Compra"
+WO_PREFIX_COMPRA="FC"
+WO_DOC_PRODUCCION="Ajuste a Inventario"
+WO_PREFIX_PRODUCCION="AJI"
+WO_DOC_VENTA="Factura de Venta"
+WO_PREFIX_VENTA="FV"
+WO_DOC_DEVOLUCION="Devolución de Clientes"
+WO_PREFIX_DEVOLUCION="DC"
 ```
 
 ---
 
-## 4. Prueba inicial y ejecución continua en Windows
+## 5. Prueba inicial y ejecución continua en Windows
 
 1. **Prueba en modo seguro (`DRY_RUN`):**
 
@@ -73,7 +100,7 @@ WO_SQL_PASSWORD=""
    node .\scripts\world-office-bridge\agent.mjs
    ```
 
-   Verifica en consola que el agente autentica y lista los registros `PENDIENTE`.
+   Verifica en consola que el agente autentica, muestra la bodega `Principal` y lista los registros `PENDIENTE`.
 
 2. **Activación productiva:**
    Cambia `WO_EXECUTION_MODE="ODBC_POWERSHELL"` (o `"SQLCMD"`) en `.env` y reinicia el agente.
@@ -89,6 +116,7 @@ WO_SQL_PASSWORD=""
 
 ---
 
-## 5. Monitoreo y reintentos desde Tubexcol ERP
+## 6. Monitoreo y exportación manual desde Tubexcol ERP
 
-En **Movimientos Kardex → pestaña "Puente World Office"** (visible para `CONTABILIDAD`, `ADMIN` y `SUPERADMIN`) puedes revisar el estado de cada documento (`Pendiente`, `Sincronizado`, `Error`), ver el consecutivo externo asignado y reintentar envíos fallidos con un clic.
+- En **Movimientos Kardex → pestaña "Puente World Office"** (visible para `CONTABILIDAD`, `ADMIN` y `SUPERADMIN`) puedes revisar el estado de cada documento (`Pendiente`, `Sincronizado`, `Error`) y reintentar envíos fallidos.
+- En **Movimientos Kardex → "Plantilla World Office (.CSV)"** puedes descargar los movimientos filtrados con bodega `Principal`, documentos/prefijos `FC`/`AJI`/`FV`/`DC`, NIT normalizado y columna `Lote`.

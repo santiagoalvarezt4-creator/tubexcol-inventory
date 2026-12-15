@@ -10,8 +10,10 @@ import {
   SaleOrderStatus,
   ThirdPartyType,
   UnitType,
+  WorldOfficeDocType,
 } from "../generated/prisma/client";
 import { AuthError, requirePermission } from "../lib/auth/session";
+import { enqueueWorldOfficeSyncRecord } from "../lib/integrations/world-office";
 import { prisma } from "../lib/prisma";
 import {
   createReservationSchema,
@@ -539,6 +541,26 @@ export async function manageReservationAction(
           newStock: nextCurrentStock,
           referenceDoc: saleOrder.saleCode,
           notes: `Despacho a cliente ${client.name} originado en reserva ${reservation.reservation_code}.`,
+        },
+      });
+
+      await enqueueWorldOfficeSyncRecord(tx, {
+        documentType: WorldOfficeDocType.VENTA,
+        referenceCode: saleOrder.saleCode,
+        payload: {
+          documentType: WorldOfficeDocType.VENTA,
+          saleCode: saleOrder.saleCode,
+          sourceReservationCode: reservation.reservation_code,
+          clientName: client.name,
+          items: [
+            {
+              sku: lockedItem.sku,
+              quantitySold: qty.toFixed(3),
+              unitPriceCop: "0.00",
+              lineTotalCop: "0.00",
+            },
+          ],
+          totalCop: "0.00",
         },
       });
 

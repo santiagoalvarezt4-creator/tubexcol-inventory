@@ -108,6 +108,44 @@ enum MovementType {
   AJUSTE
 }
 
+enum QuotationStatus {
+  BORRADOR
+  ENVIADA
+  APROBADA
+  RECHAZADA
+  CONVERTIDA
+}
+
+enum QualityVerdict {
+  APROBADO
+  CUARENTENA
+  RECHAZADO_SCRAP
+}
+
+enum MaintenanceType {
+  PREVENTIVO
+  CORRECTIVO
+  PARADA_TURNO
+}
+
+enum MaintenanceStatus {
+  PROGRAMADO
+  COMPLETADO
+}
+
+enum WorldOfficeDocType {
+  COMPRA_MP
+  PRODUCCION
+  VENTA
+  DEVOLUCION
+}
+
+enum WorldOfficeSyncStatus {
+  PENDIENTE
+  SINCRONIZADO
+  ERROR
+}
+
 // -----------------------------------------------------------------------------
 // Seguridad y Usuarios
 // -----------------------------------------------------------------------------
@@ -124,13 +162,16 @@ model User {
   createdAt         DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt         DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
 
-  receivedReceipts         RawMaterialReceipt[] @relation("ReceiptReceivedBy")
-  validatedReceipts        RawMaterialReceipt[] @relation("ReceiptValidatedBy")
-  operatedProductionOrders ProductionOrder[]    @relation("ProductionOrderOperator")
-  createdReservations      StockReservation[]   @relation("ReservationCreatedBy")
-  createdSales             SaleOrder[]          @relation("SaleCreatedBy")
+  receivedReceipts         RawMaterialReceipt[]    @relation("ReceiptReceivedBy")
+  validatedReceipts        RawMaterialReceipt[]    @relation("ReceiptValidatedBy")
+  operatedProductionOrders ProductionOrder[]       @relation("ProductionOrderOperator")
+  createdReservations      StockReservation[]      @relation("ReservationCreatedBy")
+  createdSales             SaleOrder[]             @relation("SaleCreatedBy")
+  createdQuotations        Quotation[]             @relation("QuotationCreatedBy")
+  qualityInspections       QualityInspection[]     @relation("InspectionInspector")
+  maintenanceLogs          MachineMaintenanceLog[] @relation("MaintenanceRecordedBy")
   movements                InventoryMovement[]
-  updatedContracts         SystemContract[]     @relation("ContractUpdatedBy")
+  updatedContracts         SystemContract[]        @relation("ContractUpdatedBy")
 
   @@index([role, active])
   @@index([isApproved])
@@ -189,6 +230,7 @@ model ThirdParty {
   suppliedReceipts  RawMaterialReceipt[] @relation("ReceiptSupplier")
   stockReservations StockReservation[]   @relation("ReservationClient")
   saleOrders        SaleOrder[]          @relation("SaleClient")
+  quotations        Quotation[]          @relation("QuotationClient")
   movements         InventoryMovement[]
 
   @@unique([documentNit, type])
@@ -206,8 +248,9 @@ model Machine {
   createdAt     DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt     DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
 
-  currentItem      Item?             @relation("MachineCurrentItem", fields: [currentItemId], references: [id], onDelete: Restrict, onUpdate: Cascade)
+  currentItem      Item?                   @relation("MachineCurrentItem", fields: [currentItemId], references: [id], onDelete: Restrict, onUpdate: Cascade)
   productionOrders ProductionOrder[]
+  maintenanceLogs  MachineMaintenanceLog[]
 
   @@index([active])
   @@index([currentItemId])
@@ -248,6 +291,7 @@ model Item {
   lots                InventoryLot[]
   reservations        StockReservation[]
   saleItems           SaleOrderItem[]
+  quotationItems      QuotationItem[]
   movements           InventoryMovement[]
 
   @@index([categoryId])
@@ -349,9 +393,10 @@ model ProductionOrder {
   item      Item                @relation(fields: [itemId], references: [id], onDelete: Restrict, onUpdate: Cascade)
   recipe    Recipe              @relation(fields: [recipeId], references: [id], onDelete: Restrict, onUpdate: Cascade)
   machine   Machine             @relation(fields: [machineId], references: [id], onDelete: Restrict, onUpdate: Cascade)
-  operator  User                @relation("ProductionOrderOperator", fields: [operatorId], references: [id], onDelete: Restrict, onUpdate: Cascade)
-  lots      InventoryLot[]
-  movements InventoryMovement[]
+  operator           User                @relation("ProductionOrderOperator", fields: [operatorId], references: [id], onDelete: Restrict, onUpdate: Cascade)
+  lots               InventoryLot[]
+  qualityInspections QualityInspection[]
+  movements          InventoryMovement[]
 
   @@index([status, createdAt(sort: Desc)])
   @@index([machineId, status])
@@ -375,8 +420,9 @@ model InventoryLot {
 
   item            Item                @relation(fields: [itemId], references: [id], onDelete: Restrict, onUpdate: Cascade)
   productionOrder ProductionOrder?    @relation(fields: [productionOrderId], references: [id], onDelete: Restrict, onUpdate: Cascade)
-  location        Location            @relation(fields: [locationId], references: [id], onDelete: Restrict, onUpdate: Cascade)
-  movements       InventoryMovement[]
+  location           Location            @relation(fields: [locationId], references: [id], onDelete: Restrict, onUpdate: Cascade)
+  qualityInspections QualityInspection[]
+  movements          InventoryMovement[]
 
   @@index([itemId, status])
   @@index([locationId, status])
@@ -424,10 +470,11 @@ model SaleOrder {
   createdAt      DateTime        @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt      DateTime        @updatedAt @map("updated_at") @db.Timestamptz(3)
 
-  client    ThirdParty          @relation("SaleClient", fields: [clientId], references: [id], onDelete: Restrict, onUpdate: Cascade)
-  createdBy User                @relation("SaleCreatedBy", fields: [createdById], references: [id], onDelete: Restrict, onUpdate: Cascade)
-  items     SaleOrderItem[]
-  movements InventoryMovement[]
+  client          ThirdParty          @relation("SaleClient", fields: [clientId], references: [id], onDelete: Restrict, onUpdate: Cascade)
+  createdBy       User                @relation("SaleCreatedBy", fields: [createdById], references: [id], onDelete: Restrict, onUpdate: Cascade)
+  items           SaleOrderItem[]
+  sourceQuotation Quotation?          @relation("QuotationConvertedSale")
+  movements       InventoryMovement[]
 
   @@index([clientId, createdAt(sort: Desc)])
   @@index([status, createdAt(sort: Desc)])
@@ -492,4 +539,125 @@ model InventoryMovement {
   @@index([createdAt(sort: Desc)])
   @@index([referenceDoc])
   @@map("inventory_movements")
+}
+
+// -----------------------------------------------------------------------------
+// Cotizaciones Comerciales (COT-YYYY-NNNN)
+// -----------------------------------------------------------------------------
+
+model Quotation {
+  id                   String          @id @default(uuid(7)) @db.Uuid
+  quotationCode        String          @unique @map("quotation_code") @db.VarChar(40)
+  clientId             String          @map("client_id") @db.Uuid
+  validUntil           DateTime?       @map("valid_until") @db.Timestamptz(3)
+  status               QuotationStatus @default(BORRADOR)
+  notes                String?
+  convertedSaleOrderId String?         @unique @map("converted_sale_order_id") @db.Uuid
+  createdById          String          @map("created_by_id") @db.Uuid
+  createdAt            DateTime        @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt            DateTime        @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  client             ThirdParty      @relation("QuotationClient", fields: [clientId], references: [id], onDelete: Restrict, onUpdate: Cascade)
+  createdBy          User            @relation("QuotationCreatedBy", fields: [createdById], references: [id], onDelete: Restrict, onUpdate: Cascade)
+  convertedSaleOrder SaleOrder?      @relation("QuotationConvertedSale", fields: [convertedSaleOrderId], references: [id], onDelete: Restrict, onUpdate: Cascade)
+  items              QuotationItem[]
+
+  @@index([clientId, createdAt(sort: Desc)])
+  @@index([status, createdAt(sort: Desc)])
+  @@index([createdById])
+  @@map("quotations")
+}
+
+model QuotationItem {
+  id          String  @id @default(uuid(7)) @db.Uuid
+  quotationId String  @map("quotation_id") @db.Uuid
+  itemId      String  @map("item_id") @db.Uuid
+  quantity    Decimal @db.Decimal(12, 3)
+  unitPrice   Decimal @map("unit_price") @db.Decimal(12, 2)
+
+  quotation Quotation @relation(fields: [quotationId], references: [id], onDelete: Cascade, onUpdate: Cascade)
+  item      Item      @relation(fields: [itemId], references: [id], onDelete: Restrict, onUpdate: Cascade)
+
+  @@unique([quotationId, itemId])
+  @@index([itemId])
+  @@map("quotation_items")
+}
+
+// -----------------------------------------------------------------------------
+// Control de Calidad NTC (Inspección Dimensional y Presión/Impacto)
+// -----------------------------------------------------------------------------
+
+model QualityInspection {
+  id                 String         @id @default(uuid(7)) @db.Uuid
+  inspectionCode     String         @unique @map("inspection_code") @db.VarChar(40)
+  lotId              String?        @map("lot_id") @db.Uuid
+  productionOrderId  String?        @map("production_order_id") @db.Uuid
+  outerDiameterMm    Decimal        @map("outer_diameter_mm") @db.Decimal(8, 2)
+  wallThicknessMm    Decimal        @map("wall_thickness_mm") @db.Decimal(8, 2)
+  weightPerMeterKg   Decimal        @map("weight_per_meter_kg") @db.Decimal(8, 3)
+  pressureTestPassed Boolean        @map("pressure_test_passed")
+  verdict            QualityVerdict
+  notes              String?
+  inspectorId        String         @map("inspector_id") @db.Uuid
+  inspectedAt        DateTime       @default(now()) @map("inspected_at") @db.Timestamptz(3)
+  createdAt          DateTime       @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  lot             InventoryLot?    @relation(fields: [lotId], references: [id], onDelete: Restrict, onUpdate: Cascade)
+  productionOrder ProductionOrder? @relation(fields: [productionOrderId], references: [id], onDelete: Restrict, onUpdate: Cascade)
+  inspector       User             @relation("InspectionInspector", fields: [inspectorId], references: [id], onDelete: Restrict, onUpdate: Cascade)
+
+  @@index([lotId, inspectedAt(sort: Desc)])
+  @@index([productionOrderId, inspectedAt(sort: Desc)])
+  @@index([verdict, inspectedAt(sort: Desc)])
+  @@index([inspectorId])
+  @@map("quality_inspections")
+}
+
+// -----------------------------------------------------------------------------
+// Mantenimiento Preventivo y Paradas de Extrusoras
+// -----------------------------------------------------------------------------
+
+model MachineMaintenanceLog {
+  id             String            @id @default(uuid(7)) @db.Uuid
+  machineId      String            @map("machine_id") @db.Uuid
+  type           MaintenanceType
+  machineHours   Decimal           @map("machine_hours") @db.Decimal(10, 1)
+  description    String
+  technicianName String            @map("technician_name") @db.VarChar(120)
+  status         MaintenanceStatus @default(PROGRAMADO)
+  scheduledAt    DateTime          @default(now()) @map("scheduled_at") @db.Timestamptz(3)
+  completedAt    DateTime?         @map("completed_at") @db.Timestamptz(3)
+  recordedById   String            @map("recorded_by_id") @db.Uuid
+  createdAt      DateTime          @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt      DateTime          @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  machine    Machine @relation(fields: [machineId], references: [id], onDelete: Restrict, onUpdate: Cascade)
+  recordedBy User    @relation("MaintenanceRecordedBy", fields: [recordedById], references: [id], onDelete: Restrict, onUpdate: Cascade)
+
+  @@index([machineId, scheduledAt(sort: Desc)])
+  @@index([status, scheduledAt(sort: Desc)])
+  @@index([recordedById])
+  @@map("machine_maintenance_logs")
+}
+
+// -----------------------------------------------------------------------------
+// Cola de Sincronización Contable — Puente World Office
+// -----------------------------------------------------------------------------
+
+model WorldOfficeSyncRecord {
+  id                String                @id @default(uuid(7)) @db.Uuid
+  documentType      WorldOfficeDocType    @map("document_type")
+  referenceCode     String                @map("reference_code") @db.VarChar(60)
+  payload           Json
+  status            WorldOfficeSyncStatus @default(PENDIENTE)
+  externalDocNumber String?               @map("external_doc_number") @db.VarChar(60)
+  errorMessage      String?               @map("error_message")
+  syncedAt          DateTime?             @map("synced_at") @db.Timestamptz(3)
+  createdAt         DateTime              @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt         DateTime              @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  @@index([status, createdAt(sort: Desc)])
+  @@index([documentType, status])
+  @@index([referenceCode])
+  @@map("world_office_sync_records")
 }

@@ -4,15 +4,21 @@ import {
   ContractStatus,
   ItemType,
   LotStatus,
+  MaintenanceStatus,
+  MaintenanceType,
   MovementType,
   Prisma,
   ProductionOrderStatus,
+  QualityVerdict,
+  QuotationStatus,
   ReceiptStatus,
   ReservationStatus,
   Role,
   SaleOrderStatus,
   ThirdPartyType,
   UnitType,
+  WorldOfficeDocType,
+  WorldOfficeSyncStatus,
 } from "../src/generated/prisma/client";
 import { prisma } from "../src/lib/prisma";
 
@@ -1752,6 +1758,247 @@ async function seed(): Promise<void> {
     }
   }
 
+  // 14. Cotización comercial de ejemplo (COT-2026-0001) lista para convertir en venta
+  const constructoraId = requireMapValue(
+    thirdPartyIdsByKey,
+    "constructora-sabana",
+    "Cliente Constructora Sabana"
+  );
+  const tubSan4Id = requireMapValue(
+    itemIdsBySku,
+    "TUB-SAN-4-6M",
+    "Ítem TUB-SAN-4-6M"
+  );
+  const tubPre2Id = requireMapValue(
+    itemIdsBySku,
+    "TUB-PRE-2-6M",
+    "Ítem TUB-PRE-2-6M"
+  );
+
+  const seededQuotation = await prisma.quotation.upsert({
+    where: { quotationCode: "COT-2026-0001" },
+    update: {
+      clientId: constructoraId,
+      validUntil: new Date("2027-01-15T23:59:59-05:00"),
+      notes:
+        "Cotización formal para suministro de tubería sanitaria y presión — Proyecto Torres de la Sabana Fase III.",
+    },
+    create: {
+      quotationCode: "COT-2026-0001",
+      clientId: constructoraId,
+      validUntil: new Date("2027-01-15T23:59:59-05:00"),
+      status: QuotationStatus.APROBADA,
+      createdById: ventasId,
+      notes:
+        "Cotización formal para suministro de tubería sanitaria y presión — Proyecto Torres de la Sabana Fase III.",
+    },
+    select: { id: true, quotationCode: true },
+  });
+
+  await prisma.quotationItem.upsert({
+    where: {
+      quotationId_itemId: {
+        quotationId: seededQuotation.id,
+        itemId: tubSan4Id,
+      },
+    },
+    update: {
+      quantity: new Prisma.Decimal("60.000"),
+      unitPrice: new Prisma.Decimal("62500.00"),
+    },
+    create: {
+      quotationId: seededQuotation.id,
+      itemId: tubSan4Id,
+      quantity: new Prisma.Decimal("60.000"),
+      unitPrice: new Prisma.Decimal("62500.00"),
+    },
+  });
+
+  await prisma.quotationItem.upsert({
+    where: {
+      quotationId_itemId: {
+        quotationId: seededQuotation.id,
+        itemId: tubPre2Id,
+      },
+    },
+    update: {
+      quantity: new Prisma.Decimal("40.000"),
+      unitPrice: new Prisma.Decimal("51900.00"),
+    },
+    create: {
+      quotationId: seededQuotation.id,
+      itemId: tubPre2Id,
+      quantity: new Prisma.Decimal("40.000"),
+      unitPrice: new Prisma.Decimal("51900.00"),
+    },
+  });
+
+  // 15. Control de Calidad NTC (QC-2026-0001) sobre lote LOT-SAN3-2026-0010 / OP-2026-0010
+  await prisma.qualityInspection.upsert({
+    where: { inspectionCode: "QC-2026-0001" },
+    update: {
+      lotId: finishedWarehouseLot.id,
+      productionOrderId: finishedOrder.id,
+      outerDiameterMm: new Prisma.Decimal("88.90"),
+      wallThicknessMm: new Prisma.Decimal("3.20"),
+      weightPerMeterKg: new Prisma.Decimal("0.667"),
+      pressureTestPassed: true,
+      verdict: QualityVerdict.APROBADO,
+      inspectorId: produccionId,
+      notes:
+        "Cumple norma NTC 1087: diámetro exterior, espesor mínimo de pared y prueba de aplastamiento conformes.",
+    },
+    create: {
+      inspectionCode: "QC-2026-0001",
+      lotId: finishedWarehouseLot.id,
+      productionOrderId: finishedOrder.id,
+      outerDiameterMm: new Prisma.Decimal("88.90"),
+      wallThicknessMm: new Prisma.Decimal("3.20"),
+      weightPerMeterKg: new Prisma.Decimal("0.667"),
+      pressureTestPassed: true,
+      verdict: QualityVerdict.APROBADO,
+      inspectorId: produccionId,
+      inspectedAt: new Date("2026-12-06T16:10:00-05:00"),
+      notes:
+        "Cumple norma NTC 1087: diámetro exterior, espesor mínimo de pared y prueba de aplastamiento conformes.",
+    },
+  });
+
+  // 16. Mantenimiento Preventivo en Extrusoras (EXT-01 completado y EXT-02 programado)
+  const ext02Id = requireMapValue(machineIdsByCode, "EXT-02", "Máquina EXT-02");
+
+  await prisma.machineMaintenanceLog.upsert({
+    where: { id: "01960000-0000-7000-8000-000000000301" },
+    update: {
+      machineId: ext01Id,
+      type: MaintenanceType.PREVENTIVO,
+      machineHours: new Prisma.Decimal("1420.0"),
+      description:
+        "Cambio de resistencias de calentamiento zona 3, limpieza de cabezal y calibración de halador.",
+      technicianName: "Ing. Mauricio Rojas",
+      status: MaintenanceStatus.COMPLETADO,
+      scheduledAt: new Date("2026-12-04T07:00:00-05:00"),
+      completedAt: new Date("2026-12-04T11:30:00-05:00"),
+      recordedById: produccionId,
+    },
+    create: {
+      id: "01960000-0000-7000-8000-000000000301",
+      machineId: ext01Id,
+      type: MaintenanceType.PREVENTIVO,
+      machineHours: new Prisma.Decimal("1420.0"),
+      description:
+        "Cambio de resistencias de calentamiento zona 3, limpieza de cabezal y calibración de halador.",
+      technicianName: "Ing. Mauricio Rojas",
+      status: MaintenanceStatus.COMPLETADO,
+      scheduledAt: new Date("2026-12-04T07:00:00-05:00"),
+      completedAt: new Date("2026-12-04T11:30:00-05:00"),
+      recordedById: produccionId,
+    },
+  });
+
+  await prisma.machineMaintenanceLog.upsert({
+    where: { id: "01960000-0000-7000-8000-000000000302" },
+    update: {
+      machineId: ext02Id,
+      type: MaintenanceType.PREVENTIVO,
+      machineHours: new Prisma.Decimal("1985.5"),
+      description:
+        "Mantenimiento preventivo 2.000 h: cambio de aceite de caja reductora, inspección de husillos y sensores térmicos.",
+      technicianName: "Ing. Mauricio Rojas",
+      status: MaintenanceStatus.PROGRAMADO,
+      scheduledAt: new Date("2026-12-20T07:00:00-05:00"),
+      completedAt: null,
+      recordedById: produccionId,
+    },
+    create: {
+      id: "01960000-0000-7000-8000-000000000302",
+      machineId: ext02Id,
+      type: MaintenanceType.PREVENTIVO,
+      machineHours: new Prisma.Decimal("1985.5"),
+      description:
+        "Mantenimiento preventivo 2.000 h: cambio de aceite de caja reductora, inspección de husillos y sensores térmicos.",
+      technicianName: "Ing. Mauricio Rojas",
+      status: MaintenanceStatus.PROGRAMADO,
+      scheduledAt: new Date("2026-12-20T07:00:00-05:00"),
+      completedAt: null,
+      recordedById: produccionId,
+    },
+  });
+
+  // 17. Cola inicial del Puente World Office (1 sincronizado y 2 pendientes)
+  await prisma.worldOfficeSyncRecord.upsert({
+    where: { id: "01960000-0000-7000-8000-000000000401" },
+    update: {},
+    create: {
+      id: "01960000-0000-7000-8000-000000000401",
+      documentType: WorldOfficeDocType.COMPRA_MP,
+      referenceCode: "RMR-2026-0001",
+      status: WorldOfficeSyncStatus.SINCRONIZADO,
+      externalDocNumber: "WO-CMP-RMR-2026-0001",
+      syncedAt: new Date("2026-12-05T09:00:00-05:00"),
+      payload: {
+        documentType: "COMPRA_MP",
+        receiptCode: "RMR-2026-0001",
+        supplierNit: "890400215-1",
+        supplierName: "Petroquímica Colombiana S.A.",
+        itemSku: "MP-RES-K67",
+        itemName: "Resina PVC Suspensión K-67",
+        quantity: "5000.000",
+        unitCostCop: "5200.00",
+        totalCop: "26000000.00",
+        lotBarcode: "LOT-MP-2026-0001",
+      },
+    },
+  });
+
+  await prisma.worldOfficeSyncRecord.upsert({
+    where: { id: "01960000-0000-7000-8000-000000000402" },
+    update: {},
+    create: {
+      id: "01960000-0000-7000-8000-000000000402",
+      documentType: WorldOfficeDocType.PRODUCCION,
+      referenceCode: "OP-2026-0010",
+      status: WorldOfficeSyncStatus.PENDIENTE,
+      payload: {
+        documentType: "PRODUCCION",
+        orderCode: "OP-2026-0010",
+        machineCode: "EXT-01",
+        itemSku: "TUB-SAN-3-6M",
+        itemName: 'Tubo PVC Sanitario 3" x 6m (NTC 1087)',
+        producedQuantity: "100.000",
+        scrapQuantityKg: "18.500",
+        finishedLotBarcode: "LOT-SAN3-2026-0010",
+        scrapLotBarcode: "LOT-SCR-2026-0010",
+      },
+    },
+  });
+
+  await prisma.worldOfficeSyncRecord.upsert({
+    where: { id: "01960000-0000-7000-8000-000000000403" },
+    update: {},
+    create: {
+      id: "01960000-0000-7000-8000-000000000403",
+      documentType: WorldOfficeDocType.VENTA,
+      referenceCode: "VTA-2026-0001",
+      status: WorldOfficeSyncStatus.PENDIENTE,
+      payload: {
+        documentType: "VENTA",
+        saleCode: "VTA-2026-0001",
+        clientNit: "901124890-7",
+        clientName: "Ferretería El Constructor",
+        totalCop: "938000.00",
+        items: [
+          {
+            sku: "TUB-SAN-3-6M",
+            quantitySold: "20.000",
+            unitPriceCop: "46900.00",
+            lineTotalCop: "938000.00",
+          },
+        ],
+      },
+    },
+  });
+
   // Verificación de consistencia de reserva activa vs reservedStock en Item
   const tubSan3Summary = await prisma.item.findUniqueOrThrow({
     where: { sku: "TUB-SAN-3-6M" },
@@ -1759,7 +2006,7 @@ async function seed(): Promise<void> {
   });
 
   console.info(
-    `Seed ERP Tubexcol completado: ${USERS.length} usuarios, ${CATEGORIES.length} categorías, ${LOCATIONS.length} ubicaciones, ${EXTERNAL_THIRD_PARTIES.length + 2} terceros, ${ITEMS.length} ítems, ${MACHINES.length} máquinas, ${RECIPES.length} recetas, 2 recepciones MP, 2 órdenes de producción, 4 lotes, 1 reserva activa (TUB-SAN-3-6M stock=${tubSan3Summary.currentStock.toFixed(3)}, reservado=${tubSan3Summary.reservedStock.toFixed(3)}), 1 venta (VTA-2026-0001), ${insertedMovements}/${ERP_MOVEMENTS.length} movimientos de Kardex insertados.`
+    `Seed ERP Tubexcol completado: ${USERS.length} usuarios, ${CATEGORIES.length} categorías, ${LOCATIONS.length} ubicaciones, ${EXTERNAL_THIRD_PARTIES.length + 2} terceros, ${ITEMS.length} ítems, ${MACHINES.length} máquinas, ${RECIPES.length} recetas, 2 recepciones MP, 2 órdenes de producción, 4 lotes, 1 reserva activa (TUB-SAN-3-6M stock=${tubSan3Summary.currentStock.toFixed(3)}, reservado=${tubSan3Summary.reservedStock.toFixed(3)}), 1 venta (VTA-2026-0001), 1 cotización (COT-2026-0001), 1 inspección NTC (QC-2026-0001), 2 mantenimientos (EXT-01/EXT-02), 3 registros World Office, ${insertedMovements}/${ERP_MOVEMENTS.length} movimientos de Kardex insertados.`
   );
 }
 

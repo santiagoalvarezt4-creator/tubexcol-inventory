@@ -75,10 +75,11 @@ export interface UsersPanelProps {
 type AdminTab = "USERS" | "CONTRACT";
 
 const CONTRACT_STATUS_LABELS: Readonly<Record<ContractStatus, string>> = {
-  [ContractStatus.ACTIVO]: "ACTIVO · Operación normal",
+  [ContractStatus.ACTIVO]: "ACTIVO · Soporte y nube vigentes",
   [ContractStatus.AVISO_RENOVACION]:
-    "AVISO RENOVACIÓN · Línea discreta en cabecera",
-  [ContractStatus.SUSPENDIDO]: "SUSPENDIDO · Solo lectura (bloquea escrituras)",
+    "AVISO RENOVACIÓN · Recordatorio discreto para Gerencia",
+  [ContractStatus.SUSPENDIDO]:
+    "SOPORTE VENCIDO · Aviso administrativo (planta opera normal)",
 };
 
 export function UsersPanel({
@@ -221,8 +222,9 @@ export function UsersPanel({
               Control de Licencia y Suscripción (Exclusivo Superadmin)
             </CardTitle>
             <CardDescription className="text-xs text-slate-500">
-              En estado SUSPENDIDO todos los roles pasan a modo solo lectura; el
-              Superadmin conserva acceso total sin restricciones.
+              Control administrativo de soporte y nube. Nunca bloquea ni detiene
+              la operación de planta; solo muestra un aviso discreto a Gerencia
+              y Superadmin cuando requiere renovación.
             </CardDescription>
           </CardHeader>
 

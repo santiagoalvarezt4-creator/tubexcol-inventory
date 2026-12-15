@@ -10,8 +10,10 @@ import {
   ReceiptStatus,
   ThirdPartyType,
   UnitType,
+  WorldOfficeDocType,
 } from "../generated/prisma/client";
 import { AuthError, requirePermission } from "../lib/auth/session";
+import { enqueueWorldOfficeSyncRecord } from "../lib/integrations/world-office";
 import { prisma } from "../lib/prisma";
 import {
   advanceReceiptStepSchema,
@@ -442,6 +444,31 @@ export async function advanceReceiptStepAction(
             unitCost: verifiedUnitCost,
             validatedById: sessionUser.userId,
             notes: appendNote(receipt.notes, movementNotes),
+          },
+        });
+
+        const supplier = await tx.thirdParty.findUnique({
+          where: { id: receipt.supplier_id },
+          select: { name: true, documentNit: true },
+        });
+        const totalCostCop = verifiedUnitCost.mul(receiptQty);
+
+        await enqueueWorldOfficeSyncRecord(tx, {
+          documentType: WorldOfficeDocType.COMPRA_MP,
+          referenceCode: receipt.receipt_code,
+          payload: {
+            documentType: WorldOfficeDocType.COMPRA_MP,
+            receiptCode: receipt.receipt_code,
+            invoiceRef: input.invoiceRef ?? null,
+            supplierNit: supplier?.documentNit ?? null,
+            supplierName: supplier?.name ?? "Proveedor",
+            itemSku: lockedItem.sku,
+            quantity: receiptQty.toFixed(3),
+            unitCostCop: verifiedUnitCost.toFixed(2),
+            totalCop: totalCostCop.toFixed(2),
+            lotBarcode: createdLot.lotBarcode,
+            locationName: resolvedLocation.name,
+            validatedBy: sessionUser.name,
           },
         });
 

@@ -6,18 +6,24 @@ import {
   LotStatus,
   MovementType,
   Prisma,
-  ProductionOrderStatus,
   SaleOrderStatus,
   ThirdPartyType,
   UnitType,
+  WorldOfficeDocType,
 } from "../generated/prisma/client";
 import {
   AuthError,
   canUserViewSalePrices,
   requirePermission,
 } from "../lib/auth/session";
-import { formatDecimalQuantity } from "../lib/format";
-import { UNIT_TYPE_SHORT } from "../lib/inventory/constants";
+import {
+  appendSaleNote,
+  deductFromWarehouseLotsFifoInTx,
+  executeCreateSaleOrderInTx,
+  resolveSaleLocationIdInTx,
+  SaleOrderTxError,
+} from "../lib/commercial/sale-order-tx";
+import { enqueueWorldOfficeSyncRecord } from "../lib/integrations/world-office";
 import { prisma } from "../lib/prisma";
 import {
   advanceSaleStatusSchema,
@@ -46,13 +52,6 @@ const lockedItemRowSchema = z.object({
   active: z.boolean(),
 });
 
-const lockedLotFifoRowSchema = z.object({
-  id: z.uuid(),
-  lot_barcode: z.string(),
-  location_id: z.uuid(),
-  quantity: decimalValueSchema,
-});
-
 const lockedSaleOrderRowSchema = z.object({
   id: z.uuid(),
   sale_code: z.string(),
@@ -69,13 +68,6 @@ const lockedSaleOrderItemRowSchema = z.object({
   quantity_returned: decimalValueSchema,
 });
 
-function getColombiaYear(): string {
-  return new Intl.DateTimeFormat("en-CA", {
-    timeZone: "America/Bogota",
-    year: "numeric",
-  }).format(new Date());
-}
-
 function parseCommitmentDate(raw?: string): Date | null {
   if (!raw) {
     return null;
@@ -84,205 +76,6 @@ function parseCommitmentDate(raw?: string): Date | null {
     return new Date(`${raw}T17:00:00-05:00`);
   }
   return new Date(raw);
-}
-
-function appendNote(existing: string | null, addition: string): string {
-  const cleanAdd = addition.trim();
-  if (!cleanAdd) {
-    return existing ?? "";
-  }
-  if (!existing || existing.trim().length === 0) {
-    return cleanAdd;
-  }
-  return `${existing.trim()} | ${cleanAdd}`;
-}
-
-async function generateNextSaleCode(
-  tx: Prisma.TransactionClient
-): Promise<string> {
-  const year = getColombiaYear();
-  const prefix = `VTA-${year}-`;
-
-  const latest = await tx.saleOrder.findFirst({
-    where: { saleCode: { startsWith: prefix } },
-    select: { saleCode: true },
-    orderBy: { saleCode: "desc" },
-  });
-
-  let nextNumber = 1;
-  if (latest) {
-    const suffix = latest.saleCode.slice(prefix.length);
-    const parsed = Number.parseInt(suffix, 10);
-    if (Number.isInteger(parsed) && parsed > 0) {
-      nextNumber = parsed + 1;
-    }
-  }
-
-  return `${prefix}${String(nextNumber).padStart(4, "0")}`;
-}
-
-async function generateNextProductionOrderCode(
-  tx: Prisma.TransactionClient
-): Promise<string> {
-  const year = getColombiaYear();
-  const prefix = `OP-${year}-`;
-
-  const latest = await tx.productionOrder.findFirst({
-    where: { orderCode: { startsWith: prefix } },
-    select: { orderCode: true },
-    orderBy: { orderCode: "desc" },
-  });
-
-  let nextNumber = 1;
-  if (latest) {
-    const suffix = latest.orderCode.slice(prefix.length);
-    const parsed = Number.parseInt(suffix, 10);
-    if (Number.isInteger(parsed) && parsed > 0) {
-      nextNumber = parsed + 1;
-    }
-  }
-
-  return `${prefix}${String(nextNumber).padStart(4, "0")}`;
-}
-
-async function resolveLocationId(
-  tx: Prisma.TransactionClient,
-  preferredName: string
-): Promise<string> {
-  const preferred = await tx.location.findFirst({
-    where: { name: preferredName },
-    select: { id: true },
-  });
-  if (preferred) {
-    return preferred.id;
-  }
-  const fallback = await tx.location.findFirst({
-    select: { id: true },
-    orderBy: { name: "asc" },
-  });
-  if (!fallback) {
-    throw new SalesDomainError("No existe ninguna ubicación configurada.");
-  }
-  return fallback.id;
-}
-
-interface DeductFifoParams {
-  readonly itemId: string;
-  readonly initialPhysicalStock: Prisma.Decimal;
-  readonly quantityToTake: Prisma.Decimal;
-  readonly fallbackLocationId: string;
-  readonly userId: string;
-  readonly clientId: string;
-  readonly saleOrderId: string;
-  readonly saleCode: string;
-  readonly noteDetail: string;
-}
-
-/**
- * Descuenta `quantityToTake` primero de los lotes físicos `EN_ALMACEN` en orden FIFO
- * (del más antiguo al más reciente), registrando los movimientos `VENTA_SALIDA` en Kardex
- * y actualizando `Item.currentStock` atómicamente.
- */
-async function deductFromWarehouseLotsFifo(
-  tx: Prisma.TransactionClient,
-  params: DeductFifoParams
-): Promise<Prisma.Decimal> {
-  const zero = new Prisma.Decimal(0);
-  if (params.quantityToTake.comparedTo(zero) <= 0) {
-    return params.initialPhysicalStock;
-  }
-
-  const rawLots = await tx.$queryRaw<unknown[]>`
-    SELECT id, lot_barcode, location_id, quantity
-    FROM inventory_lots
-    WHERE item_id = ${params.itemId}::uuid
-      AND status = 'EN_ALMACEN'::"LotStatus"
-      AND quantity > 0
-    ORDER BY created_at ASC, id ASC
-    FOR UPDATE
-  `;
-
-  let remaining = params.quantityToTake;
-  let runningStock = params.initialPhysicalStock;
-
-  for (const rawLot of rawLots) {
-    if (remaining.comparedTo(zero) <= 0) {
-      break;
-    }
-    const lot = lockedLotFifoRowSchema.parse(rawLot);
-    const lotQty = new Prisma.Decimal(lot.quantity.toString());
-    if (lotQty.comparedTo(zero) <= 0) {
-      continue;
-    }
-
-    const deductFromLot =
-      lotQty.comparedTo(remaining) <= 0 ? lotQty : remaining;
-    const nextLotQty = lotQty.sub(deductFromLot);
-    const nextLotStatus =
-      nextLotQty.comparedTo(zero) === 0
-        ? LotStatus.DESPACHADO
-        : LotStatus.EN_ALMACEN;
-
-    await tx.inventoryLot.update({
-      where: { id: lot.id },
-      data: {
-        quantity: nextLotQty,
-        status: nextLotStatus,
-      },
-    });
-
-    const nextRunningStock = runningStock.sub(deductFromLot);
-
-    await tx.inventoryMovement.create({
-      data: {
-        itemId: params.itemId,
-        userId: params.userId,
-        locationId: lot.location_id,
-        thirdPartyId: params.clientId,
-        lotId: lot.id,
-        saleOrderId: params.saleOrderId,
-        type: MovementType.VENTA_SALIDA,
-        quantity: deductFromLot,
-        previousStock: runningStock,
-        newStock: nextRunningStock,
-        referenceDoc: params.saleCode,
-        notes: `${params.noteDetail} · Lote FIFO ${lot.lot_barcode}.`,
-      },
-    });
-
-    runningStock = nextRunningStock;
-    remaining = remaining.sub(deductFromLot);
-  }
-
-  // Si existía saldo general disponible sin lote físico asignado, descuenta el remanente
-  if (remaining.comparedTo(zero) > 0) {
-    const nextRunningStock = runningStock.sub(remaining);
-
-    await tx.inventoryMovement.create({
-      data: {
-        itemId: params.itemId,
-        userId: params.userId,
-        locationId: params.fallbackLocationId,
-        thirdPartyId: params.clientId,
-        saleOrderId: params.saleOrderId,
-        type: MovementType.VENTA_SALIDA,
-        quantity: remaining,
-        previousStock: runningStock,
-        newStock: nextRunningStock,
-        referenceDoc: params.saleCode,
-        notes: `${params.noteDetail}.`,
-      },
-    });
-
-    runningStock = nextRunningStock;
-  }
-
-  await tx.item.update({
-    where: { id: params.itemId },
-    data: { currentStock: runningStock },
-  });
-
-  return runningStock;
 }
 
 export interface CreateSaleResultData {
@@ -315,7 +108,7 @@ export async function createSaleOrderAction(
 
     const client = await prisma.thirdParty.findUnique({
       where: { id: input.clientId },
-      select: { id: true, name: true, type: true },
+      select: { id: true, name: true, documentNit: true, type: true },
     });
 
     if (!client || client.type !== ThirdPartyType.CLIENTE) {
@@ -326,239 +119,23 @@ export async function createSaleOrderAction(
       };
     }
 
-    const result = await prisma.$transaction(async (tx) => {
-      const zero = new Prisma.Decimal(0);
-      const sortedItemIds = Array.from(
-        new Set(input.items.map((line) => line.itemId))
-      ).sort();
+    const commitmentDate = parseCommitmentDate(input.commitmentDate);
 
-      const lockedItemsMap = new Map<
-        string,
-        {
-          id: string;
-          sku: string;
-          name: string;
-          unitType: UnitType;
-          currentStock: Prisma.Decimal;
-          reservedStock: Prisma.Decimal;
-        }
-      >();
-
-      for (const itemId of sortedItemIds) {
-        const rows = await tx.$queryRaw<unknown[]>`
-          SELECT id, sku, name, unit_type, current_stock, reserved_stock, active
-          FROM items
-          WHERE id = ${itemId}::uuid
-          FOR UPDATE
-        `;
-        const row = rows[0];
-        if (!row) {
-          throw new SalesDomainError(
-            "Uno de los productos seleccionados no existe."
-          );
-        }
-        const locked = lockedItemRowSchema.parse(row);
-        if (!locked.active) {
-          throw new SalesDomainError(
-            `El producto ${locked.sku} está descontinuado y no puede venderse.`
-          );
-        }
-
-        lockedItemsMap.set(locked.id, {
-          id: locked.id,
-          sku: locked.sku,
-          name: locked.name,
-          unitType: locked.unit_type,
-          currentStock: new Prisma.Decimal(locked.current_stock.toString()),
-          reservedStock: new Prisma.Decimal(locked.reserved_stock.toString()),
-        });
-      }
-
-      const linePlans: {
-        readonly item: {
-          id: string;
-          sku: string;
-          name: string;
-          unitType: UnitType;
-          currentStock: Prisma.Decimal;
-          reservedStock: Prisma.Decimal;
-        };
-        readonly requestedQty: Prisma.Decimal;
-        readonly takenQty: Prisma.Decimal;
-        readonly missingQty: Prisma.Decimal;
-        readonly unitPrice: Prisma.Decimal;
-      }[] = [];
-
-      for (const line of input.items) {
-        const item = lockedItemsMap.get(line.itemId);
-        if (!item) {
-          throw new SalesDomainError(
-            "Producto no encontrado en la transacción."
-          );
-        }
-        if (!isValidQuantityForUnit(line.quantitySold, item.unitType)) {
-          throw new SalesDomainError(
-            `La cantidad vendida de ${item.sku} debe ser entera.`
-          );
-        }
-
-        const requestedQty = new Prisma.Decimal(line.quantitySold);
-        const rawAvailable = item.currentStock.sub(item.reservedStock);
-        const availableQty =
-          rawAvailable.comparedTo(zero) > 0 ? rawAvailable : zero;
-
-        const takenQty = input.pendingProduction
-          ? zero
-          : requestedQty.comparedTo(availableQty) <= 0
-            ? requestedQty
-            : availableQty;
-        const missingQty = requestedQty.sub(takenQty);
-
-        const unitPrice = allowPrices
-          ? new Prisma.Decimal(line.unitPrice)
-          : new Prisma.Decimal("0.00");
-
-        linePlans.push({
-          item,
-          requestedQty,
-          takenQty,
-          missingQty,
-          unitPrice,
-        });
-      }
-
-      const hasAnyMissing = linePlans.some(
-        (plan) => plan.missingQty.comparedTo(zero) > 0
-      );
-      const initialStatus = hasAnyMissing
-        ? SaleOrderStatus.PENDIENTE_PRODUCCION
-        : SaleOrderStatus.LISTO_ALMACEN;
-
-      const commitmentDate = parseCommitmentDate(input.commitmentDate);
-      const saleCode = await generateNextSaleCode(tx);
-
-      const saleOrder = await tx.saleOrder.create({
-        data: {
-          saleCode,
-          clientId: client.id,
-          status: initialStatus,
-          commitmentDate,
-          createdById: sessionUser.userId,
-          notes: input.notes ?? null,
+    const result = await prisma.$transaction((tx) =>
+      executeCreateSaleOrderInTx(tx, {
+        client: {
+          id: client.id,
+          name: client.name,
+          documentNit: client.documentNit,
         },
-        select: { id: true, saleCode: true, status: true },
-      });
-
-      const dispatchLocationId = await resolveLocationId(tx, "Zona Despachos");
-      const breakdownNotes: string[] = [];
-      const createdProductionOrders: string[] = [];
-
-      // Seleccionar máquina extrusora activa preferente (libre primero) si hay faltantes
-      const preferredMachine = hasAnyMissing
-        ? ((await tx.machine.findFirst({
-            where: { active: true, currentItemId: null },
-            select: { id: true, code: true },
-            orderBy: { code: "asc" },
-          })) ??
-          (await tx.machine.findFirst({
-            where: { active: true },
-            select: { id: true, code: true },
-            orderBy: { code: "asc" },
-          })))
-        : null;
-
-      for (const plan of linePlans) {
-        await tx.saleOrderItem.create({
-          data: {
-            saleOrderId: saleOrder.id,
-            itemId: plan.item.id,
-            quantitySold: plan.requestedQty,
-            quantityReturned: new Prisma.Decimal("0.000"),
-            unitPrice: plan.unitPrice,
-          },
-        });
-
-        if (plan.takenQty.comparedTo(zero) > 0) {
-          plan.item.currentStock = await deductFromWarehouseLotsFifo(tx, {
-            itemId: plan.item.id,
-            initialPhysicalStock: plan.item.currentStock,
-            quantityToTake: plan.takenQty,
-            fallbackLocationId: dispatchLocationId,
-            userId: sessionUser.userId,
-            clientId: client.id,
-            saleOrderId: saleOrder.id,
-            saleCode: saleOrder.saleCode,
-            noteDetail: `Alistamiento de venta ${saleOrder.saleCode} para ${client.name}`,
-          });
-        }
-
-        if (plan.missingQty.comparedTo(zero) > 0) {
-          const unitShort = UNIT_TYPE_SHORT[plan.item.unitType];
-          const takenText = formatDecimalQuantity(
-            plan.takenQty.toFixed(3),
-            plan.item.unitType
-          );
-          const missingText = formatDecimalQuantity(
-            plan.missingQty.toFixed(3),
-            plan.item.unitType
-          );
-
-          const activeRecipe = await tx.recipe.findFirst({
-            where: {
-              outputItemId: plan.item.id,
-              active: true,
-            },
-            select: { id: true, code: true },
-            orderBy: { createdAt: "asc" },
-          });
-
-          if (activeRecipe && preferredMachine) {
-            const orderCode = await generateNextProductionOrderCode(tx);
-
-            await tx.productionOrder.create({
-              data: {
-                orderCode,
-                itemId: plan.item.id,
-                recipeId: activeRecipe.id,
-                machineId: preferredMachine.id,
-                targetQuantity: plan.missingQty,
-                producedQuantity: new Prisma.Decimal("0.000"),
-                scrapQuantityKg: new Prisma.Decimal("0.000"),
-                status: ProductionOrderStatus.PROGRAMADA,
-                commitmentDate,
-                operatorId: sessionUser.userId,
-                notes: `Generada automáticamente por faltante de venta ${saleOrder.saleCode} (${client.name}).`,
-              },
-            });
-
-            createdProductionOrders.push(orderCode);
-            breakdownNotes.push(
-              `${plan.item.sku}: tomadas ${takenText} ${unitShort} de bodega; ${missingText} ${unitShort} enviadas a producción (${orderCode})`
-            );
-          } else {
-            breakdownNotes.push(
-              `${plan.item.sku}: tomadas ${takenText} ${unitShort} de bodega; ${missingText} ${unitShort} pendientes de producción (asignar receta en Ingeniería)`
-            );
-          }
-        }
-      }
-
-      if (breakdownNotes.length > 0) {
-        await tx.saleOrder.update({
-          where: { id: saleOrder.id },
-          data: {
-            notes: appendNote(input.notes ?? null, breakdownNotes.join(" · ")),
-          },
-        });
-      }
-
-      return {
-        id: saleOrder.id,
-        saleCode: saleOrder.saleCode,
-        status: saleOrder.status,
-        createdProductionOrders,
-      };
-    });
+        userId: sessionUser.userId,
+        allowPrices,
+        pendingProduction: input.pendingProduction,
+        commitmentDate,
+        notes: input.notes ?? null,
+        items: input.items,
+      })
+    );
 
     revalidatePath("/dashboard/ventas");
     revalidatePath("/dashboard/produccion");
@@ -568,7 +145,7 @@ export async function createSaleOrderAction(
 
     const opSummary =
       result.createdProductionOrders.length > 0
-        ? ` · Orden ${result.createdProductionOrders.join(", ")} programada.`
+        ? ` (${result.createdProductionOrders.join(", ")})`
         : "";
 
     return {
@@ -580,7 +157,11 @@ export async function createSaleOrderAction(
       data: result,
     };
   } catch (error: unknown) {
-    if (error instanceof AuthError || error instanceof SalesDomainError) {
+    if (
+      error instanceof AuthError ||
+      error instanceof SalesDomainError ||
+      error instanceof SaleOrderTxError
+    ) {
       return { ok: false, error: error.message };
     }
 
@@ -633,22 +214,19 @@ export async function advanceSaleStatusAction(
         WHERE id = ${input.saleOrderId}::uuid
         FOR UPDATE
       `;
-
-      const firstOrder = orderRows[0];
-      if (!firstOrder) {
+      const firstRow = orderRows[0];
+      if (!firstRow) {
         throw new SalesDomainError("La orden de venta no existe.");
       }
-      const order = lockedSaleOrderRowSchema.parse(firstOrder);
+      const order = lockedSaleOrderRowSchema.parse(firstRow);
 
       const allowed = ALLOWED_SALE_TRANSITIONS[order.status];
       if (!allowed.includes(input.nextStatus)) {
         throw new SalesDomainError(
-          `No se puede pasar la venta ${order.sale_code} de ${order.status} a ${input.nextStatus}.`
+          `Transición no permitida para ${order.sale_code}: de ${order.status} a ${input.nextStatus}.`
         );
       }
 
-      // Al pasar de PENDIENTE_PRODUCCION -> LISTO_ALMACEN, descuenta únicamente el saldo faltante
-      // (respetando las unidades ya tomadas de bodega al crear la venta).
       if (
         order.status === SaleOrderStatus.PENDIENTE_PRODUCCION &&
         input.nextStatus === SaleOrderStatus.LISTO_ALMACEN
@@ -673,7 +251,7 @@ export async function advanceSaleStatusAction(
           alreadyTakenByItem.set(mov.itemId, prev.add(mov.quantity));
         }
 
-        const dispatchLocationId = await resolveLocationId(
+        const dispatchLocationId = await resolveSaleLocationIdInTx(
           tx,
           "Zona Despachos"
         );
@@ -714,7 +292,7 @@ export async function advanceSaleStatusAction(
             );
           }
 
-          await deductFromWarehouseLotsFifo(tx, {
+          await deductFromWarehouseLotsFifoInTx(tx, {
             itemId: locked.id,
             initialPhysicalStock: currentStock,
             quantityToTake: pendingToDeduct,
@@ -723,19 +301,21 @@ export async function advanceSaleStatusAction(
             clientId: order.client_id,
             saleOrderId: order.id,
             saleCode: order.sale_code,
-            noteDetail: `Alistamiento del saldo producido de ${order.sale_code} por ${sessionUser.name}`,
+            noteDetail: `Alistamiento de saldo pendiente en ${order.sale_code}`,
           });
         }
       }
+
+      const nextNote = appendSaleNote(
+        order.notes,
+        `Estado ${input.nextStatus} actualizado por ${sessionUser.name}`
+      );
 
       return tx.saleOrder.update({
         where: { id: order.id },
         data: {
           status: input.nextStatus,
-          notes: appendNote(
-            order.notes,
-            `Estado ${input.nextStatus} registrado por ${sessionUser.name}`
-          ),
+          notes: nextNote,
         },
         select: { id: true, saleCode: true, status: true },
       });
@@ -748,11 +328,15 @@ export async function advanceSaleStatusAction(
 
     return {
       ok: true,
-      message: `Venta ${updated.saleCode} actualizada a ${updated.status}.`,
+      message: `Pedido ${updated.saleCode} actualizado a ${updated.status}.`,
       data: updated,
     };
   } catch (error: unknown) {
-    if (error instanceof AuthError || error instanceof SalesDomainError) {
+    if (
+      error instanceof AuthError ||
+      error instanceof SalesDomainError ||
+      error instanceof SaleOrderTxError
+    ) {
       return { ok: false, error: error.message };
     }
 
@@ -936,10 +520,33 @@ export async function registerSaleReturnAction(
         where: { id: order.id },
         data: {
           status: nextSaleStatus,
-          notes: appendNote(
+          notes: appendSaleNote(
             order.notes,
             `Devolución ${returnQty.toFixed(3)} ${lockedItem.sku} (${input.isDefective ? "Defectuoso" : "Conforme"}): ${input.notes}`
           ),
+        },
+      });
+
+      const clientInfo = await tx.thirdParty.findUnique({
+        where: { id: order.client_id },
+        select: { name: true, documentNit: true },
+      });
+
+      await enqueueWorldOfficeSyncRecord(tx, {
+        documentType: WorldOfficeDocType.DEVOLUCION,
+        referenceCode: order.sale_code,
+        payload: {
+          documentType: WorldOfficeDocType.DEVOLUCION,
+          saleCode: order.sale_code,
+          clientNit: clientInfo?.documentNit ?? null,
+          clientName: clientInfo?.name ?? "Cliente",
+          itemSku: lockedItem.sku,
+          itemName: lockedItem.name,
+          quantityReturned: returnQty.toFixed(3),
+          isDefective: input.isDefective,
+          returnLotBarcode: returnLot.lotBarcode,
+          locationName: location.name,
+          reason: input.notes,
         },
       });
 

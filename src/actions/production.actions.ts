@@ -9,8 +9,10 @@ import {
   Prisma,
   ProductionOrderStatus,
   UnitType,
+  WorldOfficeDocType,
 } from "../generated/prisma/client";
 import { AuthError, requirePermission } from "../lib/auth/session";
+import { enqueueWorldOfficeSyncRecord } from "../lib/integrations/world-office";
 import { prisma } from "../lib/prisma";
 import {
   completeProductionOrderSchema,
@@ -826,6 +828,33 @@ export async function completeProductionOrderAction(
       await tx.machine.update({
         where: { id: order.machine_id },
         data: { currentItemId: null },
+      });
+
+      const machineInfo = await tx.machine.findUnique({
+        where: { id: order.machine_id },
+        select: { code: true },
+      });
+
+      await enqueueWorldOfficeSyncRecord(tx, {
+        documentType: WorldOfficeDocType.PRODUCCION,
+        referenceCode: order.order_code,
+        payload: {
+          documentType: WorldOfficeDocType.PRODUCCION,
+          orderCode: order.order_code,
+          machineCode: machineInfo?.code ?? null,
+          recipeCode: recipe.code,
+          itemSku: outputItem.sku,
+          itemName: outputItem.name,
+          producedQuantity: producedDecimal.toFixed(3),
+          scrapQuantityKg: scrapDecimal.toFixed(3),
+          finishedLotBarcode: finishedLot.lotBarcode,
+          scrapLotBarcode,
+          consumptions: ingredientConsumptions.map((c) => ({
+            sku: c.sku,
+            quantity: c.consumed.toFixed(3),
+          })),
+          operatorName: sessionUser.name,
+        },
       });
 
       return {

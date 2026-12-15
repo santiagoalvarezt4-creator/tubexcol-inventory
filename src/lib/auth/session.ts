@@ -92,23 +92,15 @@ export async function getSystemContractState(): Promise<SystemContractState> {
   return resolveSystemContractState();
 }
 
+/**
+ * El contrato se mantiene solo como control administrativo e informativo de
+ * soporte/nube. La planta ya adquirió su licencia y nunca se bloquean escrituras.
+ */
 export async function assertWritableContract(
-  user: AuthenticatedUser
+  _user: AuthenticatedUser
 ): Promise<void> {
-  if (user.role === Role.SUPERADMIN) {
-    return;
-  }
-
-  const contract = await getSystemContractState();
-  if (contract.status === ContractStatus.SUSPENDIDO) {
-    const customMsg = contract.message?.trim();
-    throw new AuthError(
-      "FORBIDDEN",
-      customMsg && customMsg.length > 0
-        ? `Servicio en modo solo lectura: ${customMsg}`
-        : "Operación bloqueada: la licencia o soporte del sistema está SUSPENDIDA. Contacta a Soporte Tubexcol para renovar el servicio."
-    );
-  }
+  void _user;
+  return;
 }
 
 const resolveCurrentUser = cache(

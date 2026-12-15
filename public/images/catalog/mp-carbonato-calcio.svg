@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120" fill="none">
+  <rect width="120" height="120" fill="#FFFFFF" />
+  <ellipse cx="60" cy="104" rx="34" ry="6" fill="#E2E8F0" />
+  <!-- Kraft / Mineral Industrial Sack -->
+  <path d="M36 23C36 21.3 37.3 20 39 20H81C82.7 20 84 21.3 84 23L82 30H38L36 23Z" fill="#E7E5E4" stroke="#A8A29E" stroke-width="1.5" stroke-linejoin="round" />
+  <line x1="39" y1="25" x2="81" y2="25" stroke="#78716C" stroke-width="1.2" stroke-dasharray="3 2.5" />
+  <path d="M37 30H83C87 46 89 74 85 96C84.5 99 82 101 79 101H41C38 101 35.5 99 35 96C31 74 33 46 37 30Z" fill="#F5F5F4" stroke="#78716C" stroke-width="1.8" stroke-linejoin="round" />
+  <path d="M73 30H83C87 46 89 74 85 96C84.5 99 82 101 79 101H71C75 79 75 51 73 30Z" fill="#E7E5E4" opacity="0.7" />
+  <!-- Mineral Band -->
+  <rect x="35" y="48" width="50" height="28" fill="#334155" />
+  <rect x="35" y="48" width="50" height="3.5" fill="#0B63B2" />
+  <text x="60" y="63" text-anchor="middle" fill="#FFFFFF" font-family="system-ui, -apple-system, sans-serif" font-size="10.5" font-weight="700" letter-spacing="0.5">CaCO3</text>
+  <text x="60" y="72" text-anchor="middle" fill="#CBD5E1" font-family="system-ui, -apple-system, sans-serif" font-size="5.3" font-weight="600" letter-spacing="0.5">MICRONIZADO</text>
+  <!-- Fine Powder Mound Accent -->
+  <path d="M46 92C51 86 69 86 74 92H46Z" fill="#D6D3D1" />
+</svg>

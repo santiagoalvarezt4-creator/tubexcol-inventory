@@ -11,6 +11,7 @@ import { cn } from "@/lib/utils";
 export type PipeThumbnailSize = "sm" | "md" | "lg";
 
 export interface PipeThumbnailProps {
+  readonly imageUrl?: string | null;
   readonly categoryName?: string | null;
   readonly itemName?: string | null;
   readonly sku?: string | null;
@@ -66,6 +67,7 @@ function FallbackTechnicalIcon({
 }
 
 export function PipeThumbnail({
+  imageUrl,
   categoryName,
   itemName,
   sku,
@@ -73,10 +75,17 @@ export function PipeThumbnail({
   size = "md",
   className,
 }: PipeThumbnailProps): ReactElement {
-  const visual = resolvePipeVisual({ categoryName, itemName, sku, itemType });
+  const visual = resolvePipeVisual({
+    imageUrl,
+    categoryName,
+    itemName,
+    sku,
+    itemType,
+  });
   const cfg = SIZE_CONFIG[size];
 
   if (visual.kind === "photo") {
+    const isSvg = visual.src.toLowerCase().endsWith(".svg");
     return (
       <div
         title={visual.lineLabel}
@@ -91,7 +100,10 @@ export function PipeThumbnail({
           alt={itemName ?? visual.lineLabel}
           width={cfg.pixels}
           height={cfg.pixels}
-          className="size-full object-cover"
+          unoptimized={isSvg}
+          className={
+            isSvg ? "size-full object-contain p-0.5" : "size-full object-cover"
+          }
         />
       </div>
     );

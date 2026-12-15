@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120" fill="none">
+  <rect width="120" height="120" fill="#FFFFFF" />
+  <ellipse cx="60" cy="103" rx="31" ry="6" fill="#E2E8F0" />
+  <!-- Industrial Chemical Drum -->
+  <rect x="34" y="27" width="52" height="72" rx="4" fill="#1E293B" stroke="#0F172A" stroke-width="1.8" />
+  <!-- Highlight Strip -->
+  <rect x="38" y="29" width="9" height="68" fill="#334155" opacity="0.7" />
+  <!-- Top Lid & Clamp Ring -->
+  <ellipse cx="60" cy="27" rx="26" ry="6.5" fill="#475569" stroke="#0F172A" stroke-width="1.8" />
+  <ellipse cx="60" cy="26.5" rx="20" ry="4" fill="#64748B" />
+  <!-- Drum Structural Ribs -->
+  <path d="M33 45C46 49 74 49 87 45" stroke="#0F172A" stroke-width="2.4" stroke-linecap="round" />
+  <path d="M33 82C46 86 74 86 87 82" stroke="#0F172A" stroke-width="2.4" stroke-linecap="round" />
+  <!-- Technical Label Band -->
+  <rect x="35" y="51" width="50" height="25" fill="#FFFFFF" />
+  <rect x="35" y="51" width="50" height="4.5" fill="#0B63B2" />
+  <text x="60" y="65.5" text-anchor="middle" fill="#0F172A" font-family="system-ui, -apple-system, sans-serif" font-size="10.5" font-weight="800" letter-spacing="0.4">Ca-Zn</text>
+  <text x="60" y="73" text-anchor="middle" fill="#475569" font-family="system-ui, -apple-system, sans-serif" font-size="5.2" font-weight="700" letter-spacing="0.5">ESTABILIZANTE</text>
+</svg>

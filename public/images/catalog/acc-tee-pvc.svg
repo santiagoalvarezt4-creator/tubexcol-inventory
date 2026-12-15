@@ -1,0 +1,28 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120" fill="none">
+  <rect width="120" height="120" fill="#FFFFFF" />
+  <ellipse cx="60" cy="101" rx="38" ry="6" fill="#E2E8F0" />
+  <!-- Horizontal Run Body (White Pressure PVC) -->
+  <rect x="20" y="54" width="80" height="32" rx="3" fill="#F8FAFC" stroke="#64748B" stroke-width="1.8" />
+  <!-- Vertical Branch Body -->
+  <rect x="44" y="25" width="32" height="34" fill="#F8FAFC" stroke="#64748B" stroke-width="1.8" />
+  <!-- Seamless Junction Fill -->
+  <rect x="45" y="51" width="30" height="14" fill="#F8FAFC" />
+  <!-- Subtle 3D Cylinder Shading -->
+  <rect x="22" y="75" width="76" height="9" fill="#E2E8F0" opacity="0.85" />
+  <rect x="66" y="27" width="8" height="30" fill="#E2E8F0" opacity="0.75" />
+  <!-- Top Socket Collar -->
+  <rect x="41" y="21" width="38" height="10" rx="2.5" fill="#FFFFFF" stroke="#64748B" stroke-width="1.8" />
+  <ellipse cx="60" cy="21" rx="19" ry="4.8" fill="#F1F5F9" stroke="#64748B" stroke-width="1.6" />
+  <ellipse cx="60" cy="21" rx="13" ry="3" fill="#94A3B8" />
+  <!-- Left Socket Collar -->
+  <rect x="16" y="51" width="10" height="38" rx="2.5" fill="#FFFFFF" stroke="#64748B" stroke-width="1.8" />
+  <ellipse cx="16" cy="70" rx="4.5" ry="19" fill="#F1F5F9" stroke="#64748B" stroke-width="1.6" />
+  <ellipse cx="16" cy="70" rx="2.8" ry="13" fill="#94A3B8" />
+  <!-- Right Socket Collar -->
+  <rect x="94" y="51" width="10" height="38" rx="2.5" fill="#FFFFFF" stroke="#64748B" stroke-width="1.8" />
+  <ellipse cx="104" cy="70" rx="4.5" ry="19" fill="#F1F5F9" stroke="#64748B" stroke-width="1.6" />
+  <ellipse cx="104" cy="70" rx="2.8" ry="13" fill="#94A3B8" />
+  <!-- Pressure Band Mark -->
+  <rect x="50" y="66" width="20" height="8" rx="1.5" fill="#0B63B2" />
+  <text x="60" y="72.2" text-anchor="middle" fill="#FFFFFF" font-family="system-ui, -apple-system, sans-serif" font-size="5.5" font-weight="700" letter-spacing="0.4">TEE</text>
+</svg>

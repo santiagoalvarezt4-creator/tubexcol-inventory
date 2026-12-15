@@ -1,0 +1,24 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120" fill="none">
+  <rect width="120" height="120" fill="#FFFFFF" />
+  <ellipse cx="60" cy="104" rx="35" ry="6" fill="#E2E8F0" />
+  <!-- Open-Top Regrind PVC Flakes Mound -->
+  <path d="M32 39C38 25 49 21 60 21C71 21 82 25 88 39H32Z" fill="#CBD5E1" stroke="#64748B" stroke-width="1.6" stroke-linejoin="round" />
+  <!-- Multi-Tone Recycled PVC Flakes -->
+  <polygon points="44,35 50,27 56,33 49,38" fill="#F8FAFC" stroke="#94A3B8" stroke-width="0.9" />
+  <polygon points="56,28 64,24 68,31 59,34" fill="#FDE047" stroke="#CA8A04" stroke-width="0.9" />
+  <polygon points="67,33 75,27 81,35 72,38" fill="#93C5FD" stroke="#2563EB" stroke-width="0.9" />
+  <polygon points="37,37 43,31 47,38" fill="#E2E8F0" stroke="#64748B" stroke-width="0.9" />
+  <polygon points="55,36 63,32 66,38 58,39" fill="#FFFFFF" stroke="#94A3B8" stroke-width="0.9" />
+  <!-- Woven Big-Bag / Regrind Container -->
+  <path d="M29 39H91L86 96C85.6 99 83.2 101 80.2 101H39.8C36.8 101 34.4 99 34 96L29 39Z" fill="#F1F5F9" stroke="#475569" stroke-width="1.8" stroke-linejoin="round" />
+  <!-- Big-Bag Lifting Loops -->
+  <path d="M31 39V28C31 25.5 34.5 25.5 34.5 28V39" stroke="#0F172A" stroke-width="2" stroke-linecap="round" />
+  <path d="M85.5 39V28C85.5 25.5 89 25.5 89 28V39" stroke="#0F172A" stroke-width="2" stroke-linecap="round" />
+  <!-- Recycle Badge Panel -->
+  <rect x="37" y="53" width="46" height="34" rx="3" fill="#FFFFFF" stroke="#CBD5E1" stroke-width="1.2" />
+  <rect x="37" y="53" width="46" height="10" rx="2" fill="#047857" />
+  <text x="60" y="60.3" text-anchor="middle" fill="#FFFFFF" font-family="system-ui, -apple-system, sans-serif" font-size="6" font-weight="700" letter-spacing="0.5">SCRAP PVC</text>
+  <!-- Minimal Industrial Recycle Triangle -->
+  <path d="M60 67L66 77H54L60 67Z" stroke="#047857" stroke-width="1.8" stroke-linejoin="round" />
+  <text x="60" y="84.5" text-anchor="middle" fill="#334155" font-family="system-ui, -apple-system, sans-serif" font-size="4.8" font-weight="700">MOLIDO REPROCESO</text>
+</svg>

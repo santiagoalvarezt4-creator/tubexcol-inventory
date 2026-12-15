@@ -1,0 +1,26 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120" fill="none">
+  <rect width="120" height="120" fill="#FFFFFF" />
+  <ellipse cx="60" cy="99" rx="44" ry="7" fill="#E2E8F0" />
+  <!-- Diagonal Perspective Bundle of Strapped PVC Pipes -->
+  <!-- Top Row Back Pipe -->
+  <path d="M22 47L82 26L92 38L32 59L22 47Z" fill="#E2E8F0" stroke="#64748B" stroke-width="1.5" stroke-linejoin="round" />
+  <!-- Middle Pipes -->
+  <path d="M18 59L82 37L93 50L29 72L18 59Z" fill="#F8FAFC" stroke="#64748B" stroke-width="1.6" stroke-linejoin="round" />
+  <path d="M31 67L92 46L102 59L41 80L31 67Z" fill="#F1F5F9" stroke="#64748B" stroke-width="1.6" stroke-linejoin="round" />
+  <!-- Bottom Front Pipe -->
+  <path d="M24 76L88 54L99 67L35 89L24 76Z" fill="#FFFFFF" stroke="#64748B" stroke-width="1.7" stroke-linejoin="round" />
+  <!-- Black Industrial Strapping Bands -->
+  <path d="M44 40L57 81" stroke="#11151C" stroke-width="3.2" stroke-linecap="round" />
+  <path d="M69 31L82 72" stroke="#11151C" stroke-width="3.2" stroke-linecap="round" />
+  <!-- Front Pipe Bore Openings (Cluster of 4 PVC Tube Ends) -->
+  <circle cx="29" cy="54" r="7.5" fill="#F8FAFC" stroke="#64748B" stroke-width="1.6" />
+  <circle cx="29" cy="54" r="4.5" fill="#94A3B8" />
+  <circle cx="24" cy="67" r="7.5" fill="#FFFFFF" stroke="#64748B" stroke-width="1.6" />
+  <circle cx="24" cy="67" r="4.5" fill="#94A3B8" />
+  <circle cx="38" cy="73" r="7.5" fill="#F8FAFC" stroke="#64748B" stroke-width="1.6" />
+  <circle cx="38" cy="73" r="4.5" fill="#94A3B8" />
+  <circle cx="31" cy="83" r="7.5" fill="#FFFFFF" stroke="#64748B" stroke-width="1.6" />
+  <circle cx="31" cy="83" r="4.5" fill="#94A3B8" />
+  <!-- Tubexcol Blue Accent Stripe on Top Pipe -->
+  <line x1="56" y1="53" x2="77" y2="46" stroke="#0B63B2" stroke-width="2" stroke-linecap="round" />
+</svg>

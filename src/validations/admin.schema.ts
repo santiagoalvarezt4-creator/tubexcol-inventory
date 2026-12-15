@@ -184,3 +184,9 @@ export const updateSystemContractSchema = z.object({
 export type UpdateSystemContractInput = z.infer<
   typeof updateSystemContractSchema
 >;
+
+export const deleteCatalogItemSchema = z.object({
+  itemId: z.uuid({ error: "Ítem inválido." }),
+});
+
+export type DeleteCatalogItemInput = z.infer<typeof deleteCatalogItemSchema>;

@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120" fill="none">
+  <rect width="120" height="120" fill="#FFFFFF" />
+  <ellipse cx="60" cy="103" rx="35" ry="6" fill="#E2E8F0" />
+  <!-- Sealed Industrial Paraffin Pack / Box -->
+  <path d="M27 39L60 24L93 39V86L60 100L27 86V39Z" fill="#FEFCE8" stroke="#A16207" stroke-width="1.8" stroke-linejoin="round" />
+  <!-- Left Face -->
+  <path d="M27 39L60 54V100L27 86V39Z" fill="#FFFBEB" stroke="#A16207" stroke-width="1.5" stroke-linejoin="round" />
+  <!-- Right Face -->
+  <path d="M93 39L60 54V100L93 86V39Z" fill="#FEF3C7" stroke="#A16207" stroke-width="1.5" stroke-linejoin="round" />
+  <!-- Top Face -->
+  <path d="M27 39L60 24L93 39L60 54L27 39Z" fill="#FFFFFF" stroke="#A16207" stroke-width="1.5" stroke-linejoin="round" />
+  <!-- Center Seal Tape -->
+  <path d="M43 31.7L76 46.7L70 49.5L37 34.5L43 31.7Z" fill="#D97706" opacity="0.85" />
+  <!-- Label Plaque on Front-Left -->
+  <path d="M33 56L54 65.5V82L33 72.5V56Z" fill="#11151C" />
+  <path d="M33 56L54 65.5V69L33 59.5V56Z" fill="#D97706" />
+  <text x="43.5" y="73" text-anchor="middle" fill="#FFFFFF" font-family="system-ui, -apple-system, sans-serif" font-size="6.8" font-weight="700" transform="skewY(24) translate(0, -17)">CERA</text>
+  <!-- Technical Spec Lines on Right Face -->
+  <line x1="67" y1="67" x2="85" y2="59" stroke="#B45309" stroke-width="1.6" stroke-linecap="round" />
+  <line x1="67" y1="74" x2="82" y2="67" stroke="#D97706" stroke-width="1.4" stroke-linecap="round" />
+  <line x1="67" y1="81" x2="79" y2="75.5" stroke="#D97706" stroke-width="1.4" stroke-linecap="round" />
+</svg>

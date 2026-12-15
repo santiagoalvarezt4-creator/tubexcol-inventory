@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120" fill="none">
+  <rect width="120" height="120" fill="#FFFFFF" />
+  <ellipse cx="60" cy="104" rx="34" ry="6" fill="#E2E8F0" />
+  <!-- Industrial Polypropylene Sack -->
+  <path d="M35 24C35 21.8 36.8 20 39 20H81C83.2 20 85 21.8 85 24L83 31H37L35 24Z" fill="#E2E8F0" stroke="#94A3B8" stroke-width="1.5" stroke-linejoin="round" />
+  <line x1="38" y1="25.5" x2="82" y2="25.5" stroke="#64748B" stroke-width="1.2" stroke-dasharray="3 2.5" />
+  <path d="M36 31H84C88 46 90 73 86 96C85.5 99 83 101 80 101H40C37 101 34.5 99 34 96C30 73 32 46 36 31Z" fill="#F8FAFC" stroke="#94A3B8" stroke-width="1.8" stroke-linejoin="round" />
+  <!-- Soft Side Shading -->
+  <path d="M74 31H84C88 46 90 73 86 96C85.5 99 83 101 80 101H72C76 80 76 52 74 31Z" fill="#E2E8F0" opacity="0.65" />
+  <!-- Corporate Tubexcol Label Band -->
+  <rect x="34.5" y="49" width="51" height="26" fill="#0B63B2" />
+  <rect x="34.5" y="49" width="51" height="4" fill="#11151C" />
+  <text x="60" y="63.5" text-anchor="middle" fill="#FFFFFF" font-family="system-ui, -apple-system, sans-serif" font-size="9.5" font-weight="700" letter-spacing="0.8">PVC K-67</text>
+  <text x="60" y="71.5" text-anchor="middle" fill="#DBEAFE" font-family="system-ui, -apple-system, sans-serif" font-size="5.5" font-weight="600" letter-spacing="0.6">RESINA VIRGEN</text>
+  <!-- Bottom Granule Indicator -->
+  <circle cx="48" cy="87" r="2.2" fill="#CBD5E1" />
+  <circle cx="54" cy="89" r="2" fill="#94A3B8" />
+  <circle cx="60" cy="86.5" r="2.3" fill="#CBD5E1" />
+  <circle cx="66" cy="89" r="2" fill="#94A3B8" />
+  <circle cx="72" cy="87" r="2.1" fill="#CBD5E1" />
+</svg>

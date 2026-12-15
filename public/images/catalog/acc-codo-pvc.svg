@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120" fill="none">
+  <rect width="120" height="120" fill="#FFFFFF" />
+  <ellipse cx="62" cy="100" rx="34" ry="6" fill="#E2E8F0" />
+  <!-- 90-Degree Sanitary Yellow PVC Elbow Body -->
+  <path d="M35 28H65V56C65 62 70 67 76 67H94V95H62C46 95 35 84 35 68V28Z" fill="#FACC15" stroke="#A16207" stroke-width="1.8" stroke-linejoin="round" />
+  <!-- Inner Curve Shadow -->
+  <path d="M58 28H65V56C65 62 70 67 76 67H94V75H73C63 75 58 68 58 58V28Z" fill="#EAB308" />
+  <!-- Outer Highlight Curve -->
+  <path d="M40 31V68C40 80 49 89 61 89H91" stroke="#FEF08A" stroke-width="4" stroke-linecap="round" opacity="0.7" />
+  <!-- Top Bell Socket Collar -->
+  <rect x="31" y="22" width="38" height="11" rx="2.5" fill="#FDE047" stroke="#A16207" stroke-width="1.8" />
+  <ellipse cx="50" cy="22" rx="19" ry="5" fill="#FEF08A" stroke="#A16207" stroke-width="1.6" />
+  <ellipse cx="50" cy="22" rx="13.5" ry="3.2" fill="#CA8A04" />
+  <!-- Right Bell Socket Collar -->
+  <rect x="86" y="63" width="11" height="36" rx="2.5" fill="#FDE047" stroke="#A16207" stroke-width="1.8" />
+  <ellipse cx="97" cy="81" rx="5" ry="18" fill="#FEF08A" stroke="#A16207" stroke-width="1.6" />
+  <ellipse cx="97" cy="81" rx="3.2" ry="12.5" fill="#CA8A04" />
+  <!-- Molded Spec Mark -->
+  <text x="53" y="83" text-anchor="middle" fill="#854D0E" font-family="system-ui, -apple-system, sans-serif" font-size="6.8" font-weight="800">90°</text>
+</svg>

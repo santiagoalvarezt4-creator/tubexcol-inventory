@@ -23,6 +23,7 @@ import {
   createLocationSchema,
   createMachineSchema,
   createThirdPartySchema,
+  deleteCatalogItemSchema,
   toggleMachineStatusSchema,
 } from "../validations/admin.schema";
 import { importCatalogActionPayloadSchema } from "../validations/catalog-import.schema";
@@ -63,11 +64,17 @@ const CATALOG_IMPORT_ROLES: readonly Role[] = [
   Role.BODEGUERO,
 ];
 
+const CATALOG_DELETE_ROLES: readonly Role[] = [Role.SUPERADMIN, Role.ADMIN];
+
 const lockedMachineRowSchema = z.object({
   id: z.uuid(),
   code: z.string(),
   name: z.string(),
   active: z.boolean(),
+});
+
+const lockedItemIdSchema = z.object({
+  id: z.uuid(),
 });
 
 function revalidateCatalogDependents(): void {
@@ -498,6 +505,164 @@ export async function importWorldOfficeCatalogAction(
     return {
       ok: false,
       error: "No fue posible completar la importación del catálogo.",
+    };
+  }
+}
+
+export async function deleteCatalogItemAction(rawInput: unknown): Promise<
+  AdminActionResult<{
+    readonly id: string;
+    readonly sku: string;
+    readonly name: string;
+  }>
+> {
+  try {
+    const sessionUser = await requirePermission([
+      "INV_DESACTIVAR_ITEM",
+      "CATALOGO_GESTIONAR",
+    ]);
+
+    if (!CATALOG_DELETE_ROLES.includes(sessionUser.role)) {
+      throw new AuthError(
+        "FORBIDDEN",
+        "Solo Superadmin o Gerencia General pueden eliminar ítems físicamente del catálogo."
+      );
+    }
+
+    const parsed = deleteCatalogItemSchema.safeParse(rawInput);
+    if (!parsed.success) {
+      return {
+        ok: false,
+        error: "Solicitud inválida para eliminar el ítem.",
+      };
+    }
+
+    const { itemId } = parsed.data;
+
+    const deleted = await prisma.$transaction(async (tx) => {
+      const lockedRows = await tx.$queryRaw<unknown[]>`
+        SELECT id
+        FROM items
+        WHERE id = ${itemId}::uuid
+        FOR UPDATE
+      `;
+
+      const firstLocked = lockedRows[0];
+      if (!firstLocked) {
+        throw new CatalogDomainError("El ítem seleccionado no existe.");
+      }
+      const { id } = lockedItemIdSchema.parse(firstLocked);
+
+      const item = await tx.item.findUnique({
+        where: { id },
+        select: {
+          id: true,
+          sku: true,
+          name: true,
+          currentStock: true,
+          reservedStock: true,
+          _count: {
+            select: {
+              movements: true,
+              lots: true,
+              productionOrders: true,
+              saleItems: true,
+              reservations: true,
+              quotationItems: true,
+              outputRecipes: true,
+              usedInRecipes: true,
+              rawMaterialReceipts: true,
+              assignedMachines: true,
+            },
+          },
+        },
+      });
+
+      if (!item) {
+        throw new CatalogDomainError("El ítem seleccionado no existe.");
+      }
+
+      const blockers: string[] = [];
+      if (
+        item.currentStock.comparedTo(0) !== 0 ||
+        item.reservedStock.comparedTo(0) !== 0
+      ) {
+        blockers.push("stock en inventario");
+      }
+      if (item._count.movements > 0) {
+        blockers.push(`${item._count.movements} movimientos de Kardex`);
+      }
+      if (item._count.lots > 0) {
+        blockers.push(`${item._count.lots} lotes`);
+      }
+      if (item._count.productionOrders > 0) {
+        blockers.push(`${item._count.productionOrders} órdenes de producción`);
+      }
+      if (item._count.saleItems > 0) {
+        blockers.push(`${item._count.saleItems} líneas de venta`);
+      }
+      if (item._count.reservations > 0) {
+        blockers.push(`${item._count.reservations} reservas`);
+      }
+      if (item._count.quotationItems > 0) {
+        blockers.push(`${item._count.quotationItems} líneas de cotización`);
+      }
+      const totalRecipes =
+        item._count.outputRecipes + item._count.usedInRecipes;
+      if (totalRecipes > 0) {
+        blockers.push(`${totalRecipes} referencias en recetas`);
+      }
+      if (item._count.rawMaterialReceipts > 0) {
+        blockers.push(
+          `${item._count.rawMaterialReceipts} recepciones de materia prima`
+        );
+      }
+      if (item._count.assignedMachines > 0) {
+        blockers.push(`${item._count.assignedMachines} máquinas asignadas`);
+      }
+
+      if (blockers.length > 0) {
+        throw new CatalogDomainError(
+          `No es posible eliminar ${item.sku} porque tiene historial asociado (${blockers.join(", ")}). Solo puedes desactivarlo para conservar la trazabilidad.`
+        );
+      }
+
+      await tx.item.delete({ where: { id: item.id } });
+
+      return {
+        id: item.id,
+        sku: item.sku,
+        name: item.name,
+      };
+    });
+
+    revalidateCatalogDependents();
+    revalidatePath("/dashboard/recetas");
+
+    return {
+      ok: true,
+      message: `Ítem ${deleted.sku} (${deleted.name}) eliminado del catálogo.`,
+      data: deleted,
+    };
+  } catch (error: unknown) {
+    if (error instanceof AuthError || error instanceof CatalogDomainError) {
+      return { ok: false, error: error.message };
+    }
+    if (
+      error instanceof Prisma.PrismaClientKnownRequestError &&
+      error.code === "P2003"
+    ) {
+      return {
+        ok: false,
+        error:
+          "El ítem tiene registros asociados y no puede eliminarse físicamente. Usa la opción Desactivar.",
+      };
+    }
+
+    console.error("Error en deleteCatalogItemAction:", error);
+    return {
+      ok: false,
+      error: "No fue posible eliminar el ítem del catálogo.",
     };
   }
 }

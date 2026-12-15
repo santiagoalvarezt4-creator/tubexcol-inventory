@@ -5,6 +5,7 @@ import {
   type InventoryTabKey,
   type StockFilterValue,
 } from "@/components/inventory/inventory-workspace";
+import { Role } from "@/generated/prisma/enums";
 import { canSubjectAccessPath, subjectHasPermission } from "@/lib/auth/roles";
 import { getCurrentUser } from "@/lib/auth/session";
 import { getInventoryPageData } from "@/lib/queries/inventory.queries";
@@ -53,6 +54,8 @@ async function InventoryPageContent({
   const canCreateItem = subjectHasPermission(user, "INV_CREAR_ITEM");
   const canTransferLot = subjectHasPermission(user, "INV_MOVER_LOTES");
   const canToggleItemActive = subjectHasPermission(user, "INV_DESACTIVAR_ITEM");
+  const canDeleteItem =
+    user.role === Role.SUPERADMIN || user.role === Role.ADMIN;
 
   return (
     <div className="mx-auto max-w-7xl">
@@ -61,6 +64,7 @@ async function InventoryPageContent({
         canCreateItem={canCreateItem}
         canTransferLot={canTransferLot}
         canToggleItemActive={canToggleItemActive}
+        canDeleteItem={canDeleteItem}
         initialTab={parseTab(params.tab)}
         initialStockFilter={parseStockFilter(params.estado)}
       />

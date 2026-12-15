@@ -37,6 +37,7 @@ export interface StandardInventoryItemRow {
   readonly active: boolean;
   readonly category: CategoryOption;
   readonly lotsCount: number;
+  readonly canDeleteSafely: boolean;
 }
 
 export interface CostAwareInventoryItemRow extends StandardInventoryItemRow {
@@ -201,7 +202,20 @@ export async function getInventoryPageData(
         unitCost: true,
         active: true,
         category: { select: { id: true, name: true, slug: true } },
-        _count: { select: { lots: true } },
+        _count: {
+          select: {
+            lots: true,
+            movements: true,
+            productionOrders: true,
+            saleItems: true,
+            reservations: true,
+            quotationItems: true,
+            outputRecipes: true,
+            usedInRecipes: true,
+            rawMaterialReceipts: true,
+            assignedMachines: true,
+          },
+        },
       },
       orderBy: [{ active: "desc" }, { itemType: "asc" }, { sku: "asc" }],
     });
@@ -218,6 +232,21 @@ export async function getInventoryPageData(
       } else {
         discontinuedItemsCount += 1;
       }
+      const totalLinked =
+        item._count.lots +
+        item._count.movements +
+        item._count.productionOrders +
+        item._count.saleItems +
+        item._count.reservations +
+        item._count.quotationItems +
+        item._count.outputRecipes +
+        item._count.usedInRecipes +
+        item._count.rawMaterialReceipts +
+        item._count.assignedMachines;
+      const canDeleteSafely =
+        totalLinked === 0 &&
+        item.currentStock.comparedTo(0) === 0 &&
+        item.reservedStock.comparedTo(0) === 0;
 
       return {
         id: item.id,
@@ -237,6 +266,7 @@ export async function getInventoryPageData(
         active: item.active,
         category: item.category,
         lotsCount: item._count.lots,
+        canDeleteSafely,
         unitCostCop: item.unitCost.toFixed(2),
         totalValueCop: lineValue.toFixed(2),
       };
@@ -272,7 +302,20 @@ export async function getInventoryPageData(
       minStock: true,
       active: true,
       category: { select: { id: true, name: true, slug: true } },
-      _count: { select: { lots: true } },
+      _count: {
+        select: {
+          lots: true,
+          movements: true,
+          productionOrders: true,
+          saleItems: true,
+          reservations: true,
+          quotationItems: true,
+          outputRecipes: true,
+          usedInRecipes: true,
+          rawMaterialReceipts: true,
+          assignedMachines: true,
+        },
+      },
     },
     orderBy: [{ active: "desc" }, { itemType: "asc" }, { sku: "asc" }],
   });
@@ -286,6 +329,21 @@ export async function getInventoryPageData(
     } else {
       discontinuedItemsCount += 1;
     }
+    const totalLinked =
+      item._count.lots +
+      item._count.movements +
+      item._count.productionOrders +
+      item._count.saleItems +
+      item._count.reservations +
+      item._count.quotationItems +
+      item._count.outputRecipes +
+      item._count.usedInRecipes +
+      item._count.rawMaterialReceipts +
+      item._count.assignedMachines;
+    const canDeleteSafely =
+      totalLinked === 0 &&
+      item.currentStock.comparedTo(0) === 0 &&
+      item.reservedStock.comparedTo(0) === 0;
     return {
       id: item.id,
       sku: item.sku,
@@ -304,6 +362,7 @@ export async function getInventoryPageData(
       active: item.active,
       category: item.category,
       lotsCount: item._count.lots,
+      canDeleteSafely,
     };
   });
 

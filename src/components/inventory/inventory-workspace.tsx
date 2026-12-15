@@ -13,6 +13,7 @@ import {
   Search,
 } from "lucide-react";
 import { toast } from "sonner";
+import { deleteCatalogItemAction } from "@/actions/catalog.actions";
 import { toggleItemActiveAction } from "@/actions/inventory.actions";
 import { BarcodeLabelDialog } from "@/components/brand/barcode-label-dialog";
 import { PipeThumbnail } from "@/components/brand/pipe-thumbnail";
@@ -24,6 +25,14 @@ import { TransferLotDialog } from "@/components/inventory/transfer-lot-dialog";
 import { GuideHint } from "@/components/layout/guide-mode-context";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import {
   Select,
@@ -87,6 +96,7 @@ export interface InventoryWorkspaceProps {
   readonly canCreateItem: boolean;
   readonly canTransferLot: boolean;
   readonly canToggleItemActive?: boolean;
+  readonly canDeleteItem?: boolean;
   readonly initialTab?: InventoryTabKey;
   readonly initialStockFilter?: StockFilterValue;
 }
@@ -96,12 +106,17 @@ export function InventoryWorkspace({
   canCreateItem,
   canTransferLot,
   canToggleItemActive = false,
+  canDeleteItem = false,
   initialTab = "CATALOG",
   initialStockFilter = "ALL",
 }: InventoryWorkspaceProps): ReactElement {
   const router = useRouter();
   const [isToggling, startToggleTransition] = useTransition();
   const [pendingToggleId, setPendingToggleId] = useState<string | null>(null);
+  const [isDeleting, startDeleteTransition] = useTransition();
+  const [itemToDelete, setItemToDelete] = useState<
+    StandardInventoryItemRow | CostAwareInventoryItemRow | null
+  >(null);
   const [activeTab, setActiveTab] = useState<InventoryTabKey>(initialTab);
   const [searchQuery, setSearchQuery] = useState<string>("");
   const [activeStatusFilter, setActiveStatusFilter] =
@@ -285,6 +300,23 @@ export function InventoryWorkspace({
         toast.error(result.error);
         return;
       }
+      toast.success(result.message);
+      router.refresh();
+    });
+  }
+
+  function handleConfirmDeleteItem(): void {
+    if (!itemToDelete) {
+      return;
+    }
+    const target = itemToDelete;
+    startDeleteTransition(async () => {
+      const result = await deleteCatalogItemAction({ itemId: target.id });
+      if (!result.ok) {
+        toast.error(result.error);
+        return;
+      }
+      setItemToDelete(null);
       toast.success(result.message);
       router.refresh();
     });
@@ -744,27 +776,50 @@ export function InventoryWorkspace({
                           isCustomTube={item.isCustomTube}
                           active={item.active}
                         />
-                        {canToggleItemActive ? (
-                          <div className="mt-1">
-                            <button
-                              type="button"
-                              disabled={
-                                isToggling && pendingToggleId === item.id
-                              }
-                              onClick={() => handleToggleItemActive(item)}
-                              className={cn(
-                                "cursor-pointer text-[11px] font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-50",
-                                item.active
-                                  ? "text-slate-500 hover:text-red-700 hover:underline"
-                                  : "text-primary hover:underline"
-                              )}
-                            >
-                              {isToggling && pendingToggleId === item.id
-                                ? "Procesando..."
-                                : item.active
-                                  ? "Desactivar"
-                                  : "Reactivar"}
-                            </button>
+                        {canToggleItemActive ||
+                        (canDeleteItem && item.canDeleteSafely) ? (
+                          <div className="mt-1 flex flex-wrap items-center gap-2">
+                            {canToggleItemActive ? (
+                              <button
+                                type="button"
+                                disabled={
+                                  isToggling && pendingToggleId === item.id
+                                }
+                                onClick={() => handleToggleItemActive(item)}
+                                className={cn(
+                                  "cursor-pointer text-[11px] font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-50",
+                                  item.active
+                                    ? "text-slate-500 hover:text-amber-700 hover:underline"
+                                    : "text-primary hover:underline"
+                                )}
+                              >
+                                {isToggling && pendingToggleId === item.id
+                                  ? "Procesando..."
+                                  : item.active
+                                    ? "Desactivar"
+                                    : "Reactivar"}
+                              </button>
+                            ) : null}
+                            {canToggleItemActive &&
+                            canDeleteItem &&
+                            item.canDeleteSafely ? (
+                              <span
+                                aria-hidden="true"
+                                className="text-[11px] text-slate-300"
+                              >
+                                ·
+                              </span>
+                            ) : null}
+                            {canDeleteItem && item.canDeleteSafely ? (
+                              <button
+                                type="button"
+                                disabled={isDeleting}
+                                onClick={() => setItemToDelete(item)}
+                                className="cursor-pointer text-[11px] font-medium text-red-700 transition-colors hover:underline disabled:cursor-not-allowed disabled:opacity-50"
+                              >
+                                Eliminar
+                              </button>
+                            ) : null}
                           </div>
                         ) : null}
                       </TableCell>
@@ -1013,6 +1068,48 @@ export function InventoryWorkspace({
           </div>
         </div>
       )}
+
+      <Dialog
+        open={itemToDelete !== null}
+        onOpenChange={(open) => {
+          if (!open && !isDeleting) {
+            setItemToDelete(null);
+          }
+        }}
+      >
+        <DialogContent className="sm:max-w-md">
+          <DialogHeader>
+            <DialogTitle className="text-base text-slate-900">
+              Eliminar ítem sin historial
+            </DialogTitle>
+            <DialogDescription className="text-xs text-slate-600">
+              {itemToDelete
+                ? `Se eliminará definitivamente ${itemToDelete.sku} — ${itemToDelete.name}. Esta acción solo está disponible porque no registra stock ni movimientos.`
+                : ""}
+            </DialogDescription>
+          </DialogHeader>
+          <DialogFooter className="gap-2 sm:justify-end">
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              disabled={isDeleting}
+              onClick={() => setItemToDelete(null)}
+            >
+              Cancelar
+            </Button>
+            <Button
+              type="button"
+              size="sm"
+              disabled={isDeleting}
+              onClick={handleConfirmDeleteItem}
+              className="bg-red-700 text-white hover:bg-red-800"
+            >
+              {isDeleting ? "Eliminando..." : "Confirmar eliminación"}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }

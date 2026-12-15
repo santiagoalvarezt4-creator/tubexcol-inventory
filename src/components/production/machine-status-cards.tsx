@@ -1,10 +1,14 @@
 import type { ReactElement } from "react";
-import { Barcode, Calendar } from "lucide-react";
+import { AlertTriangle, Barcode, Calendar } from "lucide-react";
 import { PipeThumbnail } from "@/components/brand/pipe-thumbnail";
 import { Badge } from "@/components/ui/badge";
 import { UnitType } from "@/generated/prisma/enums";
 import { parseDecimalToScaled } from "@/lib/decimal-string";
-import { formatColombiaDateTime, formatDecimalQuantity } from "@/lib/format";
+import {
+  formatColombiaDateTime,
+  formatColombiaShortDateTime,
+  formatDecimalQuantity,
+} from "@/lib/format";
 import type { MachineStatusCardView } from "@/lib/queries/production.queries";
 
 const UNIT_SHORT: Readonly<Record<UnitType, string>> = {
@@ -33,10 +37,12 @@ function computeProgressPercent(produced: string, target: string): number {
 
 export interface MachineStatusCardsProps {
   readonly machines: readonly MachineStatusCardView[];
+  readonly referenceNowMs: number;
 }
 
 export function MachineStatusCards({
   machines,
+  referenceNowMs,
 }: MachineStatusCardsProps): ReactElement {
   return (
     <section
@@ -45,12 +51,17 @@ export function MachineStatusCards({
     >
       {machines.map((machine) => {
         const active = machine.activeOrder;
+        // El avance físico depende estrictamente de producción real reportada (nunca del reloj).
         const progressPercent = active
           ? computeProgressPercent(
               active.producedQuantity,
               active.targetQuantity
             )
           : 0;
+        const isCommitmentOverdue =
+          active?.commitmentDateIso !== null &&
+          active?.commitmentDateIso !== undefined &&
+          new Date(active.commitmentDateIso).getTime() < referenceNowMs;
 
         return (
           <div
@@ -161,11 +172,22 @@ export function MachineStatusCards({
                 <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-600">
                   <span>Operador: {active.operatorName}</span>
                   {active.commitmentDateIso ? (
-                    <span className="inline-flex items-center gap-1 tabular-nums">
-                      <Calendar className="size-3 text-slate-400" />
-                      Compromiso:{" "}
-                      {formatColombiaDateTime(active.commitmentDateIso)}
-                    </span>
+                    isCommitmentOverdue ? (
+                      <Badge
+                        variant="outline"
+                        className="inline-flex items-center gap-1 rounded-md border-red-200 bg-red-50 px-2 py-0.5 text-[11px] font-medium text-red-700 tabular-nums"
+                      >
+                        <AlertTriangle className="size-3 shrink-0 text-red-600" />
+                        Atrasada · venció{" "}
+                        {formatColombiaShortDateTime(active.commitmentDateIso)}
+                      </Badge>
+                    ) : (
+                      <span className="inline-flex items-center gap-1 tabular-nums">
+                        <Calendar className="size-3 text-slate-400" />
+                        Compromiso:{" "}
+                        {formatColombiaDateTime(active.commitmentDateIso)}
+                      </span>
+                    )
                   ) : null}
                 </div>
               </div>

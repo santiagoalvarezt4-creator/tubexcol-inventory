@@ -24,6 +24,21 @@ import { prisma } from "../src/lib/prisma";
 
 const SEED_PASSWORD_PLAINTEXT = "Tubexcol2026*";
 const BCRYPT_SALT_ROUNDS = 10;
+const MINUTE_MS = 60 * 1000;
+const HOUR_MS = 60 * MINUTE_MS;
+const DAY_MS = 24 * HOUR_MS;
+
+function offsetMinutes(base: Date, minutes: number): Date {
+  return new Date(base.getTime() + minutes * MINUTE_MS);
+}
+
+function offsetHours(base: Date, hours: number): Date {
+  return new Date(base.getTime() + hours * HOUR_MS);
+}
+
+function offsetDays(base: Date, days: number): Date {
+  return new Date(base.getTime() + days * DAY_MS);
+}
 
 // UUIDs determinísticos para registros sin clave natural única (líneas internas y Kardex semilla)
 const INTERNAL_LINE_1_ID = "01950000-0000-7000-8000-000000000004";
@@ -762,150 +777,154 @@ const RECIPES: readonly SeedRecipe[] = [
   },
 ];
 
-const ERP_MOVEMENTS: readonly SeedMovement[] = [
-  {
-    id: "01960000-0000-7000-8000-000000000201",
-    itemSku: "MP-RES-K67",
-    userEmail: "contabilidad@tubexcol.com",
-    locationName: "Almacén Materias Primas",
-    thirdPartyKey: "petroquimica-colombiana",
-    lotBarcode: "LOT-MP-2026-0001",
-    saleCode: null,
-    productionOrderCode: null,
-    type: MovementType.ENTRADA_MP,
-    quantity: "5000.000",
-    referenceDoc: "RMR-2026-0001",
-    notes:
-      "Aprobación contable e ingreso a almacén de 5 big-bags de Resina PVC K-67.",
-    createdAt: new Date("2026-12-05T08:15:00-05:00"),
-  },
-  {
-    id: "01960000-0000-7000-8000-000000000202",
-    itemSku: "MP-RES-K67",
-    userEmail: "produccion@tubexcol.com",
-    locationName: "Planta Extrusión",
-    thirdPartyKey: "linea-extrusion-1",
-    lotBarcode: "LOT-MP-2026-0001",
-    saleCode: null,
-    productionOrderCode: "OP-2026-0010",
-    type: MovementType.CONSUMO_PRODUCCION,
-    quantity: "310.000",
-    referenceDoc: "OP-2026-0010",
-    notes:
-      "Consumo de resina virgen K-67 para lote de 100 tubos (receta REC-SAN3-V1).",
-    createdAt: new Date("2026-12-06T09:00:00-05:00"),
-  },
-  {
-    id: "01960000-0000-7000-8000-000000000203",
-    itemSku: "MP-CAR-CAL",
-    userEmail: "produccion@tubexcol.com",
-    locationName: "Planta Extrusión",
-    thirdPartyKey: "linea-extrusion-1",
-    lotBarcode: null,
-    saleCode: null,
-    productionOrderCode: "OP-2026-0010",
-    type: MovementType.CONSUMO_PRODUCCION,
-    quantity: "70.000",
-    referenceDoc: "OP-2026-0010",
-    notes:
-      "Consumo de carbonato de calcio micronizado para orden OP-2026-0010.",
-    createdAt: new Date("2026-12-06T09:01:00-05:00"),
-  },
-  {
-    id: "01960000-0000-7000-8000-000000000204",
-    itemSku: "MP-EST-CAZN",
-    userEmail: "produccion@tubexcol.com",
-    locationName: "Planta Extrusión",
-    thirdPartyKey: "linea-extrusion-1",
-    lotBarcode: null,
-    saleCode: null,
-    productionOrderCode: "OP-2026-0010",
-    type: MovementType.CONSUMO_PRODUCCION,
-    quantity: "14.000",
-    referenceDoc: "OP-2026-0010",
-    notes: "Consumo de estabilizante térmico Ca-Zn para orden OP-2026-0010.",
-    createdAt: new Date("2026-12-06T09:02:00-05:00"),
-  },
-  {
-    id: "01960000-0000-7000-8000-000000000205",
-    itemSku: "MP-CER-PAR",
-    userEmail: "produccion@tubexcol.com",
-    locationName: "Planta Extrusión",
-    thirdPartyKey: "linea-extrusion-1",
-    lotBarcode: null,
-    saleCode: null,
-    productionOrderCode: "OP-2026-0010",
-    type: MovementType.CONSUMO_PRODUCCION,
-    quantity: "6.000",
-    referenceDoc: "OP-2026-0010",
-    notes: "Consumo de cera parafínica industrial para orden OP-2026-0010.",
-    createdAt: new Date("2026-12-06T09:03:00-05:00"),
-  },
-  {
-    id: "01960000-0000-7000-8000-000000000206",
-    itemSku: "TUB-SAN-3-6M",
-    userEmail: "produccion@tubexcol.com",
-    locationName: "Bodega Producto Terminado",
-    thirdPartyKey: "linea-extrusion-1",
-    lotBarcode: "LOT-SAN3-2026-0010",
-    saleCode: null,
-    productionOrderCode: "OP-2026-0010",
-    type: MovementType.PRODUCCION_TERMINADA,
-    quantity: "100.000",
-    referenceDoc: "OP-2026-0010",
-    notes:
-      "Ingreso de 100 tubos sanitarios 3 pulgadas conformes en lote LOT-SAN3-2026-0010.",
-    createdAt: new Date("2026-12-06T15:30:00-05:00"),
-  },
-  {
-    id: "01960000-0000-7000-8000-000000000207",
-    itemSku: "SCR-PVC-MOL",
-    userEmail: "produccion@tubexcol.com",
-    locationName: "Zona Scrap / Reproceso",
-    thirdPartyKey: "linea-extrusion-1",
-    lotBarcode: "LOT-SCR-2026-0010",
-    saleCode: null,
-    productionOrderCode: "OP-2026-0010",
-    type: MovementType.SCRAP_GENERADO,
-    quantity: "18.500",
-    referenceDoc: "OP-2026-0010",
-    notes:
-      "Recortes de arranque y purga de cabezal molidos e ingresados como scrap reutilizable.",
-    createdAt: new Date("2026-12-06T15:45:00-05:00"),
-  },
-  {
-    id: "01960000-0000-7000-8000-000000000208",
-    itemSku: "TUB-SAN-3-6M",
-    userEmail: "ventas@tubexcol.com",
-    locationName: "Bodega Producto Terminado",
-    thirdPartyKey: "constructora-sabana",
-    lotBarcode: "LOT-SAN3-2026-0010",
-    saleCode: null,
-    productionOrderCode: null,
-    type: MovementType.RESERVA_BLOQUEADA,
-    quantity: "30.000",
-    referenceDoc: "RES-2026-0001",
-    notes:
-      "Bloqueo comercial de 30 tubos sanitarios 3 pulgadas para obra de Constructora Sabana S.A.S.",
-    createdAt: new Date("2026-12-07T10:15:00-05:00"),
-  },
-  {
-    id: "01960000-0000-7000-8000-000000000209",
-    itemSku: "TUB-SAN-3-6M",
-    userEmail: "logistica@tubexcol.com",
-    locationName: "Zona Despachos",
-    thirdPartyKey: "ferreteria-el-constructor",
-    lotBarcode: "LOT-SAN3-2026-0010",
-    saleCode: "VTA-2026-0001",
-    productionOrderCode: null,
-    type: MovementType.VENTA_SALIDA,
-    quantity: "20.000",
-    referenceDoc: "VTA-2026-0001",
-    notes:
-      "Despacho de 20 tubos sanitarios 3 pulgadas para Ferretería El Constructor (venta VTA-2026-0001).",
-    createdAt: new Date("2026-12-08T14:20:00-05:00"),
-  },
-];
+function buildErpMovements(now: Date): readonly SeedMovement[] {
+  const finishedOrderBase = offsetDays(now, -3);
+
+  return [
+    {
+      id: "01960000-0000-7000-8000-000000000201",
+      itemSku: "MP-RES-K67",
+      userEmail: "contabilidad@tubexcol.com",
+      locationName: "Almacén Materias Primas",
+      thirdPartyKey: "petroquimica-colombiana",
+      lotBarcode: "LOT-MP-2026-0001",
+      saleCode: null,
+      productionOrderCode: null,
+      type: MovementType.ENTRADA_MP,
+      quantity: "5000.000",
+      referenceDoc: "RMR-2026-0001",
+      notes:
+        "Aprobación contable e ingreso a almacén de 5 big-bags de Resina PVC K-67.",
+      createdAt: offsetDays(now, -5),
+    },
+    {
+      id: "01960000-0000-7000-8000-000000000202",
+      itemSku: "MP-RES-K67",
+      userEmail: "produccion@tubexcol.com",
+      locationName: "Planta Extrusión",
+      thirdPartyKey: "linea-extrusion-1",
+      lotBarcode: "LOT-MP-2026-0001",
+      saleCode: null,
+      productionOrderCode: "OP-2026-0010",
+      type: MovementType.CONSUMO_PRODUCCION,
+      quantity: "310.000",
+      referenceDoc: "OP-2026-0010",
+      notes:
+        "Consumo de resina virgen K-67 para lote de 100 tubos (receta REC-SAN3-V1).",
+      createdAt: finishedOrderBase,
+    },
+    {
+      id: "01960000-0000-7000-8000-000000000203",
+      itemSku: "MP-CAR-CAL",
+      userEmail: "produccion@tubexcol.com",
+      locationName: "Planta Extrusión",
+      thirdPartyKey: "linea-extrusion-1",
+      lotBarcode: null,
+      saleCode: null,
+      productionOrderCode: "OP-2026-0010",
+      type: MovementType.CONSUMO_PRODUCCION,
+      quantity: "70.000",
+      referenceDoc: "OP-2026-0010",
+      notes:
+        "Consumo de carbonato de calcio micronizado para orden OP-2026-0010.",
+      createdAt: offsetMinutes(finishedOrderBase, 1),
+    },
+    {
+      id: "01960000-0000-7000-8000-000000000204",
+      itemSku: "MP-EST-CAZN",
+      userEmail: "produccion@tubexcol.com",
+      locationName: "Planta Extrusión",
+      thirdPartyKey: "linea-extrusion-1",
+      lotBarcode: null,
+      saleCode: null,
+      productionOrderCode: "OP-2026-0010",
+      type: MovementType.CONSUMO_PRODUCCION,
+      quantity: "14.000",
+      referenceDoc: "OP-2026-0010",
+      notes: "Consumo de estabilizante térmico Ca-Zn para orden OP-2026-0010.",
+      createdAt: offsetMinutes(finishedOrderBase, 2),
+    },
+    {
+      id: "01960000-0000-7000-8000-000000000205",
+      itemSku: "MP-CER-PAR",
+      userEmail: "produccion@tubexcol.com",
+      locationName: "Planta Extrusión",
+      thirdPartyKey: "linea-extrusion-1",
+      lotBarcode: null,
+      saleCode: null,
+      productionOrderCode: "OP-2026-0010",
+      type: MovementType.CONSUMO_PRODUCCION,
+      quantity: "6.000",
+      referenceDoc: "OP-2026-0010",
+      notes: "Consumo de cera parafínica industrial para orden OP-2026-0010.",
+      createdAt: offsetMinutes(finishedOrderBase, 3),
+    },
+    {
+      id: "01960000-0000-7000-8000-000000000206",
+      itemSku: "TUB-SAN-3-6M",
+      userEmail: "produccion@tubexcol.com",
+      locationName: "Bodega Producto Terminado",
+      thirdPartyKey: "linea-extrusion-1",
+      lotBarcode: "LOT-SAN3-2026-0010",
+      saleCode: null,
+      productionOrderCode: "OP-2026-0010",
+      type: MovementType.PRODUCCION_TERMINADA,
+      quantity: "100.000",
+      referenceDoc: "OP-2026-0010",
+      notes:
+        "Ingreso de 100 tubos sanitarios 3 pulgadas conformes en lote LOT-SAN3-2026-0010.",
+      createdAt: offsetHours(finishedOrderBase, 6),
+    },
+    {
+      id: "01960000-0000-7000-8000-000000000207",
+      itemSku: "SCR-PVC-MOL",
+      userEmail: "produccion@tubexcol.com",
+      locationName: "Zona Scrap / Reproceso",
+      thirdPartyKey: "linea-extrusion-1",
+      lotBarcode: "LOT-SCR-2026-0010",
+      saleCode: null,
+      productionOrderCode: "OP-2026-0010",
+      type: MovementType.SCRAP_GENERADO,
+      quantity: "18.500",
+      referenceDoc: "OP-2026-0010",
+      notes:
+        "Recortes de arranque y purga de cabezal molidos e ingresados como scrap reutilizable.",
+      createdAt: offsetMinutes(offsetHours(finishedOrderBase, 6), 15),
+    },
+    {
+      id: "01960000-0000-7000-8000-000000000208",
+      itemSku: "TUB-SAN-3-6M",
+      userEmail: "ventas@tubexcol.com",
+      locationName: "Bodega Producto Terminado",
+      thirdPartyKey: "constructora-sabana",
+      lotBarcode: "LOT-SAN3-2026-0010",
+      saleCode: null,
+      productionOrderCode: null,
+      type: MovementType.RESERVA_BLOQUEADA,
+      quantity: "30.000",
+      referenceDoc: "RES-2026-0001",
+      notes:
+        "Bloqueo comercial de 30 tubos sanitarios 3 pulgadas para obra de Constructora Sabana S.A.S.",
+      createdAt: offsetDays(now, -1),
+    },
+    {
+      id: "01960000-0000-7000-8000-000000000209",
+      itemSku: "TUB-SAN-3-6M",
+      userEmail: "logistica@tubexcol.com",
+      locationName: "Zona Despachos",
+      thirdPartyKey: "ferreteria-el-constructor",
+      lotBarcode: "LOT-SAN3-2026-0010",
+      saleCode: "VTA-2026-0001",
+      productionOrderCode: null,
+      type: MovementType.VENTA_SALIDA,
+      quantity: "20.000",
+      referenceDoc: "VTA-2026-0001",
+      notes:
+        "Despacho de 20 tubos sanitarios 3 pulgadas para Ferretería El Constructor (venta VTA-2026-0001).",
+      createdAt: offsetHours(now, -20),
+    },
+  ];
+}
 
 function requireMapValue(
   map: ReadonlyMap<string, string>,
@@ -985,6 +1004,8 @@ function computeStockTransition(
 }
 
 async function seed(): Promise<void> {
+  const now = new Date();
+  const erpMovements = buildErpMovements(now);
   const passwordHash = await hash(SEED_PASSWORD_PLAINTEXT, BCRYPT_SALT_ROUNDS);
 
   // 1. Usuarios (8 roles: Superadmin, Gerencia y 6 roles operativos de planta)
@@ -1024,7 +1045,7 @@ async function seed(): Promise<void> {
     where: { code: "MAIN" },
     update: {
       status: ContractStatus.ACTIVO,
-      expiresAt: new Date("2027-12-31T23:59:59-05:00"),
+      expiresAt: offsetDays(now, 365),
       message:
         "Licencia corporativa Tubexcol S.A.S. activa con soporte técnico habilitado.",
       updatedById: superadminId,
@@ -1032,7 +1053,7 @@ async function seed(): Promise<void> {
     create: {
       code: "MAIN",
       status: ContractStatus.ACTIVO,
-      expiresAt: new Date("2027-12-31T23:59:59-05:00"),
+      expiresAt: offsetDays(now, 365),
       message:
         "Licencia corporativa Tubexcol S.A.S. activa con soporte técnico habilitado.",
       updatedById: superadminId,
@@ -1311,6 +1332,7 @@ async function seed(): Promise<void> {
       status: ReceiptStatus.APROBADO_ALMACEN,
       receivedById: bodegueroId,
       validatedById: contabilidadId,
+      createdAt: offsetDays(now, -5),
       notes:
         "5 big-bags de 1.000 kg de Resina PVC K-67 con certificado de análisis COA-88412.",
     },
@@ -1327,6 +1349,7 @@ async function seed(): Promise<void> {
       status: ReceiptStatus.APROBADO_ALMACEN,
       receivedById: bodegueroId,
       validatedById: contabilidadId,
+      createdAt: offsetDays(now, -5),
       notes:
         "5 big-bags de 1.000 kg de Resina PVC K-67 con certificado de análisis COA-88412.",
     },
@@ -1346,6 +1369,7 @@ async function seed(): Promise<void> {
       status: ReceiptStatus.PENDIENTE_CONTABILIDAD,
       receivedById: bodegueroId,
       validatedById: logisticaId,
+      createdAt: offsetHours(now, -6),
       notes:
         "10 sacos x 25 kg de Estabilizante Ca-Zn validados físicamente por Logística; pendiente revisión de factura FV-9104.",
     },
@@ -1362,6 +1386,7 @@ async function seed(): Promise<void> {
       status: ReceiptStatus.PENDIENTE_CONTABILIDAD,
       receivedById: bodegueroId,
       validatedById: logisticaId,
+      createdAt: offsetHours(now, -6),
       notes:
         "10 sacos x 25 kg de Estabilizante Ca-Zn validados físicamente por Logística; pendiente revisión de factura FV-9104.",
     },
@@ -1390,7 +1415,8 @@ async function seed(): Promise<void> {
       producedQuantity: new Prisma.Decimal("100.000"),
       scrapQuantityKg: new Prisma.Decimal("18.500"),
       status: ProductionOrderStatus.FINALIZADA,
-      commitmentDate: new Date("2026-12-06T18:00:00-05:00"),
+      createdAt: offsetDays(now, -3),
+      commitmentDate: offsetDays(now, -2),
       operatorId: produccionId,
       notes:
         "Corrida completada con fórmula 100% resina virgen; 100 tubos conformes aprobados por calidad.",
@@ -1408,7 +1434,8 @@ async function seed(): Promise<void> {
       producedQuantity: new Prisma.Decimal("100.000"),
       scrapQuantityKg: new Prisma.Decimal("18.500"),
       status: ProductionOrderStatus.FINALIZADA,
-      commitmentDate: new Date("2026-12-06T18:00:00-05:00"),
+      createdAt: offsetDays(now, -3),
+      commitmentDate: offsetDays(now, -2),
       operatorId: produccionId,
       notes:
         "Corrida completada con fórmula 100% resina virgen; 100 tubos conformes aprobados por calidad.",
@@ -1417,6 +1444,7 @@ async function seed(): Promise<void> {
   });
   productionOrderIdsByCode.set(finishedOrder.orderCode, finishedOrder.id);
 
+  // Turno en curso: iniciado hace 2 horas con fecha compromiso en 4 horas
   const inProgressOrder = await prisma.productionOrder.upsert({
     where: { orderCode: "OP-2026-0011" },
     update: {
@@ -1431,7 +1459,8 @@ async function seed(): Promise<void> {
       producedQuantity: new Prisma.Decimal("45.000"),
       scrapQuantityKg: new Prisma.Decimal("4.200"),
       status: ProductionOrderStatus.EN_PROCESO,
-      commitmentDate: new Date("2026-12-12T17:00:00-05:00"),
+      createdAt: offsetHours(now, -2),
+      commitmentDate: offsetHours(now, 4),
       operatorId: produccionId,
       notes:
         "Orden activa en EXT-01 usando fórmula con 15% Scrap PVC molido para reposición de inventario.",
@@ -1449,7 +1478,8 @@ async function seed(): Promise<void> {
       producedQuantity: new Prisma.Decimal("45.000"),
       scrapQuantityKg: new Prisma.Decimal("4.200"),
       status: ProductionOrderStatus.EN_PROCESO,
-      commitmentDate: new Date("2026-12-12T17:00:00-05:00"),
+      createdAt: offsetHours(now, -2),
+      commitmentDate: offsetHours(now, 4),
       operatorId: produccionId,
       notes:
         "Orden activa en EXT-01 usando fórmula con 15% Scrap PVC molido para reposición de inventario.",
@@ -1560,6 +1590,7 @@ async function seed(): Promise<void> {
       ),
       quantity: new Prisma.Decimal("45.000"),
       status: LotStatus.EN_PRODUCCION,
+      createdAt: offsetHours(now, -2),
     },
     create: {
       lotBarcode: "LOT-SAN3-2026-0011",
@@ -1572,6 +1603,7 @@ async function seed(): Promise<void> {
       ),
       quantity: new Prisma.Decimal("45.000"),
       status: LotStatus.EN_PRODUCCION,
+      createdAt: offsetHours(now, -2),
     },
     select: { id: true, lotBarcode: true },
   });
@@ -1589,7 +1621,8 @@ async function seed(): Promise<void> {
       ),
       quantity: new Prisma.Decimal("30.000"),
       status: ReservationStatus.ACTIVA_BLOQUEADA,
-      commitmentDate: new Date("2026-12-16T12:00:00-05:00"),
+      createdAt: offsetDays(now, -1),
+      commitmentDate: offsetDays(now, 2),
       createdById: ventasId,
       notes:
         "Stock bloqueado para entrega parcial proyecto Torres de la Sabana Fase II.",
@@ -1604,7 +1637,8 @@ async function seed(): Promise<void> {
       ),
       quantity: new Prisma.Decimal("30.000"),
       status: ReservationStatus.ACTIVA_BLOQUEADA,
-      commitmentDate: new Date("2026-12-16T12:00:00-05:00"),
+      createdAt: offsetDays(now, -1),
+      commitmentDate: offsetDays(now, 2),
       createdById: ventasId,
       notes:
         "Stock bloqueado para entrega parcial proyecto Torres de la Sabana Fase II.",
@@ -1622,7 +1656,8 @@ async function seed(): Promise<void> {
         "Cliente Ferretería El Constructor"
       ),
       status: SaleOrderStatus.ENTREGADO,
-      commitmentDate: new Date("2026-12-08T16:00:00-05:00"),
+      createdAt: offsetDays(now, -2),
+      commitmentDate: offsetDays(now, -1),
       createdById: ventasId,
       notes:
         "Venta despachada con remisión REM-2026-301; habilitada para pruebas de devolución parcial o total.",
@@ -1635,7 +1670,8 @@ async function seed(): Promise<void> {
         "Cliente Ferretería El Constructor"
       ),
       status: SaleOrderStatus.ENTREGADO,
-      commitmentDate: new Date("2026-12-08T16:00:00-05:00"),
+      createdAt: offsetDays(now, -2),
+      commitmentDate: offsetDays(now, -1),
       createdById: ventasId,
       notes:
         "Venta despachada con remisión REM-2026-301; habilitada para pruebas de devolución parcial o total.",
@@ -1666,7 +1702,7 @@ async function seed(): Promise<void> {
 
   // 13. Movimientos de Kardex inmutables e idempotentes en transacción atómica
   let insertedMovements = 0;
-  for (const movement of ERP_MOVEMENTS) {
+  for (const movement of erpMovements) {
     const itemId = requireMapValue(itemIdsBySku, movement.itemSku, "Ítem");
     const userId = requireMapValue(
       userIdsByEmail,
@@ -1779,14 +1815,16 @@ async function seed(): Promise<void> {
     where: { quotationCode: "COT-2026-0001" },
     update: {
       clientId: constructoraId,
-      validUntil: new Date("2027-01-15T23:59:59-05:00"),
+      createdAt: offsetDays(now, -1),
+      validUntil: offsetDays(now, 15),
       notes:
         "Cotización formal para suministro de tubería sanitaria y presión — Proyecto Torres de la Sabana Fase III.",
     },
     create: {
       quotationCode: "COT-2026-0001",
       clientId: constructoraId,
-      validUntil: new Date("2027-01-15T23:59:59-05:00"),
+      createdAt: offsetDays(now, -1),
+      validUntil: offsetDays(now, 15),
       status: QuotationStatus.APROBADA,
       createdById: ventasId,
       notes:
@@ -1845,6 +1883,7 @@ async function seed(): Promise<void> {
       pressureTestPassed: true,
       verdict: QualityVerdict.APROBADO,
       inspectorId: produccionId,
+      inspectedAt: offsetDays(now, -2),
       notes:
         "Cumple norma NTC 1087: diámetro exterior, espesor mínimo de pared y prueba de aplastamiento conformes.",
     },
@@ -1858,7 +1897,7 @@ async function seed(): Promise<void> {
       pressureTestPassed: true,
       verdict: QualityVerdict.APROBADO,
       inspectorId: produccionId,
-      inspectedAt: new Date("2026-12-06T16:10:00-05:00"),
+      inspectedAt: offsetDays(now, -2),
       notes:
         "Cumple norma NTC 1087: diámetro exterior, espesor mínimo de pared y prueba de aplastamiento conformes.",
     },
@@ -1866,6 +1905,7 @@ async function seed(): Promise<void> {
 
   // 16. Mantenimiento Preventivo en Extrusoras (EXT-01 completado y EXT-02 programado)
   const ext02Id = requireMapValue(machineIdsByCode, "EXT-02", "Máquina EXT-02");
+  const ext01MaintenanceStart = offsetDays(now, -6);
 
   await prisma.machineMaintenanceLog.upsert({
     where: { id: "01960000-0000-7000-8000-000000000301" },
@@ -1877,8 +1917,8 @@ async function seed(): Promise<void> {
         "Cambio de resistencias de calentamiento zona 3, limpieza de cabezal y calibración de halador.",
       technicianName: "Ing. Mauricio Rojas",
       status: MaintenanceStatus.COMPLETADO,
-      scheduledAt: new Date("2026-12-04T07:00:00-05:00"),
-      completedAt: new Date("2026-12-04T11:30:00-05:00"),
+      scheduledAt: ext01MaintenanceStart,
+      completedAt: offsetHours(ext01MaintenanceStart, 4),
       recordedById: produccionId,
     },
     create: {
@@ -1890,8 +1930,8 @@ async function seed(): Promise<void> {
         "Cambio de resistencias de calentamiento zona 3, limpieza de cabezal y calibración de halador.",
       technicianName: "Ing. Mauricio Rojas",
       status: MaintenanceStatus.COMPLETADO,
-      scheduledAt: new Date("2026-12-04T07:00:00-05:00"),
-      completedAt: new Date("2026-12-04T11:30:00-05:00"),
+      scheduledAt: ext01MaintenanceStart,
+      completedAt: offsetHours(ext01MaintenanceStart, 4),
       recordedById: produccionId,
     },
   });
@@ -1906,7 +1946,7 @@ async function seed(): Promise<void> {
         "Mantenimiento preventivo 2.000 h: cambio de aceite de caja reductora, inspección de husillos y sensores térmicos.",
       technicianName: "Ing. Mauricio Rojas",
       status: MaintenanceStatus.PROGRAMADO,
-      scheduledAt: new Date("2026-12-20T07:00:00-05:00"),
+      scheduledAt: offsetDays(now, 5),
       completedAt: null,
       recordedById: produccionId,
     },
@@ -1919,7 +1959,7 @@ async function seed(): Promise<void> {
         "Mantenimiento preventivo 2.000 h: cambio de aceite de caja reductora, inspección de husillos y sensores térmicos.",
       technicianName: "Ing. Mauricio Rojas",
       status: MaintenanceStatus.PROGRAMADO,
-      scheduledAt: new Date("2026-12-20T07:00:00-05:00"),
+      scheduledAt: offsetDays(now, 5),
       completedAt: null,
       recordedById: produccionId,
     },
@@ -1928,14 +1968,16 @@ async function seed(): Promise<void> {
   // 17. Cola inicial del Puente World Office (1 sincronizado y 2 pendientes)
   await prisma.worldOfficeSyncRecord.upsert({
     where: { id: "01960000-0000-7000-8000-000000000401" },
-    update: {},
+    update: {
+      syncedAt: offsetDays(now, -5),
+    },
     create: {
       id: "01960000-0000-7000-8000-000000000401",
       documentType: WorldOfficeDocType.COMPRA_MP,
       referenceCode: "RMR-2026-0001",
       status: WorldOfficeSyncStatus.SINCRONIZADO,
       externalDocNumber: "WO-CMP-RMR-2026-0001",
-      syncedAt: new Date("2026-12-05T09:00:00-05:00"),
+      syncedAt: offsetDays(now, -5),
       payload: {
         documentType: "COMPRA_MP",
         receiptCode: "RMR-2026-0001",
@@ -2006,7 +2048,7 @@ async function seed(): Promise<void> {
   });
 
   console.info(
-    `Seed ERP Tubexcol completado: ${USERS.length} usuarios, ${CATEGORIES.length} categorías, ${LOCATIONS.length} ubicaciones, ${EXTERNAL_THIRD_PARTIES.length + 2} terceros, ${ITEMS.length} ítems, ${MACHINES.length} máquinas, ${RECIPES.length} recetas, 2 recepciones MP, 2 órdenes de producción, 4 lotes, 1 reserva activa (TUB-SAN-3-6M stock=${tubSan3Summary.currentStock.toFixed(3)}, reservado=${tubSan3Summary.reservedStock.toFixed(3)}), 1 venta (VTA-2026-0001), 1 cotización (COT-2026-0001), 1 inspección NTC (QC-2026-0001), 2 mantenimientos (EXT-01/EXT-02), 3 registros World Office, ${insertedMovements}/${ERP_MOVEMENTS.length} movimientos de Kardex insertados.`
+    `Seed ERP Tubexcol completado: ${USERS.length} usuarios, ${CATEGORIES.length} categorías, ${LOCATIONS.length} ubicaciones, ${EXTERNAL_THIRD_PARTIES.length + 2} terceros, ${ITEMS.length} ítems, ${MACHINES.length} máquinas, ${RECIPES.length} recetas, 2 recepciones MP, 2 órdenes de producción, 4 lotes, 1 reserva activa (TUB-SAN-3-6M stock=${tubSan3Summary.currentStock.toFixed(3)}, reservado=${tubSan3Summary.reservedStock.toFixed(3)}), 1 venta (VTA-2026-0001), 1 cotización (COT-2026-0001), 1 inspección NTC (QC-2026-0001), 2 mantenimientos (EXT-01/EXT-02), 3 registros World Office, ${insertedMovements}/${erpMovements.length} movimientos de Kardex insertados.`
   );
 }
 

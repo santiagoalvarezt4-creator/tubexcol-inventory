@@ -1,8 +1,15 @@
 "use client";
 
-import { useMemo, useState, useTransition, type ReactElement } from "react";
+import {
+  useEffect,
+  useMemo,
+  useState,
+  useTransition,
+  type ReactElement,
+} from "react";
 import { useRouter } from "next/navigation";
 import {
+  AlertTriangle,
   Barcode,
   CheckCircle2,
   Copy,
@@ -32,6 +39,7 @@ import {
 import { ProductionOrderStatus, UnitType } from "@/generated/prisma/enums";
 import {
   formatColombiaDateTime,
+  formatColombiaShortDateTime,
   formatDecimalQuantity,
   formatInteger,
 } from "@/lib/format";
@@ -88,6 +96,18 @@ export function ProductionPanel({
   const [searchQuery, setSearchQuery] = useState<string>("");
   const [startingOrderId, setStartingOrderId] = useState<string | null>(null);
   const [isStarting, startTransition] = useTransition();
+  const [nowMs, setNowMs] = useState<number>(() =>
+    new Date(data.serverNowIso).getTime()
+  );
+
+  useEffect(() => {
+    const syncTimer = window.setInterval(() => {
+      setNowMs(Date.now());
+    }, 60_000);
+    return () => {
+      window.clearInterval(syncTimer);
+    };
+  }, []);
 
   const busyMachineIds = useMemo(
     () =>
@@ -207,7 +227,7 @@ export function ProductionPanel({
 
       <GuideHint text="Ejemplo: Inicia una orden OP en una extrusora disponible para generar su lote con código de barras; al cerrar turno reporta tubos buenos y Kg de Scrap." />
 
-      <MachineStatusCards machines={data.machines} />
+      <MachineStatusCards machines={data.machines} referenceNowMs={nowMs} />
 
       <div className="rounded-md border border-slate-200 bg-white">
         <div className="flex flex-col gap-3 border-b border-slate-200 p-4 lg:flex-row lg:items-center lg:justify-between">
@@ -312,6 +332,13 @@ export function ProductionPanel({
                 const machineBusy = busyMachineIds.has(order.machine.id);
                 const isThisStarting =
                   isStarting && startingOrderId === order.id;
+                const isActiveSlaOrder =
+                  order.status === ProductionOrderStatus.EN_PROCESO ||
+                  order.status === ProductionOrderStatus.PROGRAMADA;
+                const isCommitmentOverdue =
+                  isActiveSlaOrder &&
+                  order.commitmentDateIso !== null &&
+                  new Date(order.commitmentDateIso).getTime() < nowMs;
 
                 return (
                   <TableRow
@@ -381,9 +408,20 @@ export function ProductionPanel({
                     </TableCell>
 
                     <TableCell className="px-4 py-3.5 align-top text-xs text-slate-600 tabular-nums">
-                      {order.commitmentDateIso
-                        ? formatColombiaDateTime(order.commitmentDateIso)
-                        : "—"}
+                      {!order.commitmentDateIso ? (
+                        "—"
+                      ) : isCommitmentOverdue ? (
+                        <Badge
+                          variant="outline"
+                          className="inline-flex items-center gap-1 rounded-md border-red-200 bg-red-50 px-2 py-0.5 text-[11px] font-medium whitespace-nowrap text-red-700 tabular-nums"
+                        >
+                          <AlertTriangle className="size-3 shrink-0 text-red-600" />
+                          Atrasada · venció{" "}
+                          {formatColombiaShortDateTime(order.commitmentDateIso)}
+                        </Badge>
+                      ) : (
+                        formatColombiaDateTime(order.commitmentDateIso)
+                      )}
                     </TableCell>
 
                     <TableCell className="px-4 py-3.5 align-top">

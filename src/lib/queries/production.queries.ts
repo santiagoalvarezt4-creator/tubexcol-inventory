@@ -105,6 +105,7 @@ export interface ProductionLocationOption {
 }
 
 export interface ProductionPageData {
+  readonly serverNowIso: string;
   readonly machines: readonly MachineStatusCardView[];
   readonly orders: readonly ProductionOrderRowView[];
   readonly formulatedItems: readonly FormulatedItemOption[];
@@ -385,6 +386,7 @@ export async function getProductionPageData(): Promise<ProductionPageData> {
   );
 
   return {
+    serverNowIso: new Date().toISOString(),
     machines,
     orders,
     formulatedItems,

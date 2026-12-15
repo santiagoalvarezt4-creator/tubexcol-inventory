@@ -14,6 +14,15 @@ const COLOMBIA_DATE_TIME_FORMATTER = new Intl.DateTimeFormat("es-CO", {
   hour12: false,
 });
 
+const COLOMBIA_SHORT_DATE_TIME_FORMATTER = new Intl.DateTimeFormat("es-CO", {
+  timeZone: "America/Bogota",
+  day: "2-digit",
+  month: "2-digit",
+  hour: "2-digit",
+  minute: "2-digit",
+  hourCycle: "h23",
+});
+
 /**
  * Formatea una cadena decimal exacta (ej. "48500.00") en pesos colombianos (COP)
  * sin convertir a `number`, evitando errores de precisión en punto flotante.
@@ -69,4 +78,19 @@ export function formatInteger(value: number): string {
 export function formatColombiaDateTime(value: Date | string): string {
   const date = typeof value === "string" ? new Date(value) : value;
   return COLOMBIA_DATE_TIME_FORMATTER.format(date);
+}
+
+/**
+ * Formatea una fecha/hora en zona horaria de Colombia como `DD/MM HH:mm`
+ * de forma determinística entre servidor y navegador.
+ */
+export function formatColombiaShortDateTime(value: Date | string): string {
+  const date = typeof value === "string" ? new Date(value) : value;
+  const parts = COLOMBIA_SHORT_DATE_TIME_FORMATTER.formatToParts(date);
+  const byType = new Map(parts.map((part) => [part.type, part.value]));
+  const day = byType.get("day") ?? "00";
+  const month = byType.get("month") ?? "00";
+  const hour = byType.get("hour") ?? "00";
+  const minute = byType.get("minute") ?? "00";
+  return `${day}/${month} ${hour}:${minute}`;
 }
